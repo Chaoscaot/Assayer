@@ -1,0 +1,10 @@
+name: Shop
+version: '1.0.0'
+main: de.maxsp.shop.ShopPlugin
+api-version: '26.3'
+dependencies:
+  server:
+    SharedLib:
+      load: BEFORE
+      required: true
+      join-classpath: true

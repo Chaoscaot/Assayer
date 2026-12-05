@@ -3,6 +3,12 @@ package de.maxsp.assayer.gradle
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
+import org.gradle.api.attributes.AttributeCompatibilityRule
+import org.gradle.api.attributes.Bundling
+import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.CompatibilityCheckDetails
+import org.gradle.api.attributes.LibraryElements
+import org.gradle.api.attributes.Usage
 import org.gradle.api.file.FileCollection
 import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.tasks.SourceSetContainer
@@ -44,6 +50,30 @@ class AssayerPlugin : Plugin<Project> {
             c.defaultDependencies { deps -> deps.add(project.dependencies.create("io.papermc.paper:paper-api:${apiVersion.get()}")) }
         }
 
+        // Plugins built by other projects of the same build: dependencies { assayerPlugin(project(":shared")) }
+        val extraPluginDeps = project.configurations.create("assayerPlugin") { c ->
+            c.isCanBeConsumed = false
+            c.isCanBeResolved = false
+            c.description = "Plugins from other projects or modules to install on the test server"
+        }
+        fun resolvable(name: String, transitive: Boolean, bundling: String?) = project.configurations.create(name) { c ->
+            c.isCanBeConsumed = false
+            c.isCanBeResolved = true
+            c.isTransitive = transitive
+            c.extendsFrom(extraPluginDeps)
+            c.attributes { a ->
+                a.attribute(Usage.USAGE_ATTRIBUTE, project.objects.named(Usage::class.java, Usage.JAVA_RUNTIME))
+                a.attribute(Category.CATEGORY_ATTRIBUTE, project.objects.named(Category::class.java, Category.LIBRARY))
+                a.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, project.objects.named(LibraryElements::class.java, LibraryElements.JAR))
+                if (bundling != null) a.attribute(Bundling.BUNDLING_ATTRIBUTE, project.objects.named(Bundling::class.java, bundling))
+            }
+        }
+        // The jars to install: a project's shadowJar if it applies Shadow, else its plain jar.
+        project.dependencies.attributesSchema.attribute(Bundling.BUNDLING_ATTRIBUTE).compatibilityRules.add(ShadowedAcceptsExternal::class.java)
+        val extraPluginJars = resolvable("assayerPluginJars", transitive = false, bundling = Bundling.SHADOWED)
+        // What the test classpath gets from those projects. The server loads it from the plugins, so it stays out of the harness jar.
+        val extraPluginRuntime = resolvable("assayerPluginRuntimeClasspath", transitive = true, bundling = null)
+
         project.afterEvaluate {
             if (ext.configureDependencies.get()) {
                 project.repositories.maven { it.setUrl("https://repo.papermc.io/repository/maven-public/") }
@@ -75,6 +105,9 @@ class AssayerPlugin : Plugin<Project> {
             .minus(serverProvided)
             .minus(sourceSets.getByName("main").output)
             .minus(ext.providedByPlugin)
+            .minus(extraPluginJars)
+            // Lenient: only used for subtraction, and anything it can't resolve can't be on the test classpath either.
+            .minus(extraPluginRuntime.incoming.artifactView { it.lenient(true) }.files)
             .filter { f -> TEST_JVM_ONLY.none { f.name.startsWith(it) } }
 
         val serverDir = project.layout.buildDirectory.dir("assayer/server")
@@ -87,7 +120,7 @@ class AssayerPlugin : Plugin<Project> {
             t.bundlerRepoDir.set(
                 ext.paperVersion.map { project.gradle.gradleUserHomeDir.resolve("caches/assayer/bundler/$it").absolutePath },
             )
-            t.pluginJars.from(ext.pluginJar, ext.extraPlugins)
+            t.pluginJars.from(ext.pluginJar, ext.extraPlugins, extraPluginJars)
             t.serverClasspath.from(serverClasspath)
             t.jvmArgs.set(ext.jvmArgs)
             t.serverProperties.set(ext.serverProperties)
@@ -104,7 +137,7 @@ class AssayerPlugin : Plugin<Project> {
             test.javaLauncher.convention(ext.javaLauncher)
             test.inputs.files(config.flatMap { it.outputFile }).withPropertyName("assayerConfig")
             test.inputs.files(serverClasspath).withPropertyName("assayerServerClasspath")
-            test.inputs.files(ext.pluginJar, ext.extraPlugins).withPropertyName("assayerPlugins")
+            test.inputs.files(ext.pluginJar, ext.extraPlugins, extraPluginJars).withPropertyName("assayerPlugins")
             val configFile = config.flatMap { it.outputFile }
             test.jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dassayer.config=${configFile.get().asFile.absolutePath}") })
         }
@@ -113,6 +146,13 @@ class AssayerPlugin : Plugin<Project> {
     companion object {
         /** Jars needed only by the JUnit launcher in the Gradle test JVM. */
         private val TEST_JVM_ONLY = listOf("junit-platform-", "junit-jupiter-", "apiguardian-api-")
+    }
+}
+
+/** Lets a request for a shaded jar fall back to the plain jar of projects without Shadow. */
+abstract class ShadowedAcceptsExternal : AttributeCompatibilityRule<Bundling> {
+    override fun execute(details: CompatibilityCheckDetails<Bundling>) {
+        if (details.consumerValue?.name == Bundling.SHADOWED && details.producerValue?.name == Bundling.EXTERNAL) details.compatible()
     }
 }
 
