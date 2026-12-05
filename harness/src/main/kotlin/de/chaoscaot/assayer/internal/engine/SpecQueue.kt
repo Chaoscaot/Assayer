@@ -10,13 +10,14 @@ import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Specs waiting for a server. Each server takes the next one when it is free. Specs run longest
- * first by the previous run's timings, so a slow spec does not start last and keep one server
- * busy after the others are done. Specs without a timing go first, in discovery order.
+ * Specs waiting for a server. Each server takes the next one when it is free. With several
+ * servers ([slowestFirst]), specs run longest first by the previous run's timings, so a slow spec
+ * does not start last and keep one server busy after the others are done; specs without a timing
+ * go first. A single server runs them in discovery order.
  */
-internal class SpecQueue(specs: List<SpecDescriptor>, private val timingsFile: File) {
+internal class SpecQueue(specs: List<SpecDescriptor>, private val timingsFile: File, slowestFirst: Boolean) {
     private val previous: Map<String, Double> = loadTimings()
-    private val pending = ArrayDeque(specs.sortedByDescending { previous[it.className] ?: Double.MAX_VALUE })
+    private val pending = ArrayDeque(if (slowestFirst) specs.sortedByDescending { previous[it.className] ?: Double.MAX_VALUE } else specs)
     private val measured = ConcurrentHashMap<String, Double>()
 
     @Synchronized fun next(): SpecDescriptor? = pending.removeFirstOrNull()

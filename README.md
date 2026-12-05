@@ -40,7 +40,7 @@ right after the plugin's reward message, which broke a `lastMessage()` assertion
 
 So the harness spawns a server. Startup is kept short with a flat world, no nether or end, a
 4-chunk view distance, a cached, pre-patched Paper jar and a class data sharing archive of the
-classes Paper loads. Specs are spread over several servers that run at the same time.
+classes Paper loads. With `parallelServers`, specs can also run on several servers at once.
 
 ## Quick start
 
@@ -255,7 +255,7 @@ assayer {
     worldName = "world"                       // the main world's name (level-name)
     freshWorld = true                        // delete the world before each run
     showServerOutput = false                 // the log is always in build/assayer/server/logs
-    parallelServers = 2                      // default: CPU threads / 6, between 1 and 4
+    parallelServers = 2                      // default: 1
     providedByPlugin.from(configurations.named("pluginLibraries")) // libraries your PluginLoader adds
 }
 ```
@@ -320,17 +320,23 @@ first run downloads anything.
 
 ### Parallel servers and startup cache
 
-With `parallelServers` above 1, that many servers start at once and take specs from a shared
-queue, slowest first by the previous run's timings (`build/assayer/spec-durations.properties`).
-A spec runs on one server from start to end, so its tests still run in order. Specs on different
-servers share nothing. Every server is its own JVM with `jvmArgs`, so plan memory for all of them.
-Set `parallelServers = 1` for the old behaviour of one server for all specs.
+By default one server runs every spec in discovery order. Set `parallelServers` above 1 and that
+many servers start at once and take specs from a shared queue, slowest first by the previous
+run's timings (`build/assayer/spec-durations.properties`). A spec runs on one server from start to
+end, so its tests still run in order. Specs on different servers share nothing, which also means:
+
+- Every server is its own JVM with `jvmArgs`, so plan memory for all of them.
+- Fixed ports collide. Set ports in `server.properties` (`rcon.port`, `query.port`) or plugin
+  configs (web servers, Votifier) to 0 or leave those features off.
+- External services such as a database or Redis are shared by all servers at once.
 
 The servers start Paper's jars directly instead of through Paperclip, so the JVM can map a class
 data sharing archive of the classes Paper loads. The first run records it when server 1 stops,
 which adds about 15 seconds once per JDK, Paper build and `jvmArgs`. The archives live in
-`~/.gradle/caches/assayer/bundler/<version>/cds`. Any class data sharing flag in `jvmArgs`, such as
-`-Xshare:off`, turns this off.
+`~/.gradle/caches/assayer/bundler/<version>/cds` (the newest three are kept). Any class data
+sharing flag in `jvmArgs`, such as `-Xshare:off`, turns this off. Runs on CI (the `CI` environment
+variable is set) and runs with a Java agent or debugger in `jvmArgs` use an existing archive but
+never record one. Paper runs on the system class loader this way, not Paperclip's.
 
 ### Plugins from other projects
 

@@ -173,7 +173,7 @@ assayer {
     startupTimeoutSeconds = 300L
     freshWorld = true                         // default: delete the world before each run
     showServerOutput = false                  // log is always in build/assayer/server/logs
-    parallelServers = 2                       // default: CPU threads / 6, between 1 and 4; each is a JVM with jvmArgs
+    parallelServers = 2                       // default: 1; each server is a JVM with jvmArgs
     providedByPlugin.from(configurations.named("pluginLibraries"))   // libraries your PluginLoader adds; plugin.yml libraries: are read automatically
     configureDependencies = true              // add PaperMC repo and test dependencies
 }

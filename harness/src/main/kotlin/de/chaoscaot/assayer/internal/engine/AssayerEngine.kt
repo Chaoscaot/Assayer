@@ -120,18 +120,22 @@ class AssayerEngine : TestEngine {
         var queue: SpecQueue? = null
         try {
             val config = HarnessConfig.load()
-            queue = SpecQueue(specs, File(config.serverDir.parentFile, "spec-durations.properties"))
+            require(config.parallelServers >= 1) { "assayer.parallelServers must be at least 1, was ${config.parallelServers}" }
+            val serverCount = config.parallelServers.coerceAtMost(specs.size)
+            queue = SpecQueue(specs, File(config.serverDir.parentFile, "spec-durations.properties"), slowestFirst = serverCount > 1)
             val launch = ServerLaunch.prepare(config)
-            val servers = List(config.parallelServers.coerceIn(1, specs.size)) { index ->
+            // Built by the first server, after it checked the setup, and copied by the others.
+            val runtimeJar = lazy { File(config.serverDir.parentFile, "assayer-runtime.jar").also { HarnessJar.write(config, it) } }
+            val servers = List(serverCount) { index ->
                 thread(name = "assayer-server-${index + 1}") {
                     try {
-                        ServerSession(config, index, launch).use { it.run(queue, listener) }
+                        ServerSession(config, index, launch, runtimeJar).use { it.run(queue, listener) }
                     } catch (t: Throwable) {
                         failures += t
                     }
                 }
             }
-            servers.forEach { it.join() }
+            joinAll(servers)
             queue.saveTimings()
         } catch (t: Throwable) {
             failures += t
@@ -144,6 +148,21 @@ class AssayerEngine : TestEngine {
             listener.executionFinished(it, TestExecutionResult.failed(cause))
         }
         if (leftover.isEmpty()) failures.forEach { System.err.println("Assayer: a test server failed, its share of specs ran on the others: $it") }
+    }
+
+    /** Waits for every server, even when interrupted: each one still has to stop its process and report its specs. */
+    private fun joinAll(threads: List<Thread>) {
+        var interrupted = false
+        for (t in threads) {
+            while (t.isAlive) {
+                try {
+                    t.join()
+                } catch (_: InterruptedException) {
+                    interrupted = true
+                }
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt()
     }
 
     companion object {

@@ -83,7 +83,7 @@ abstract class AssayerExtension {
     /**
      * How many servers run specs at the same time. Each spec runs on one server, its tests in
      * order; specs on different servers share nothing. Each server is a separate JVM with
-     * [jvmArgs]. Defaults to a quarter of the CPU cores, between 1 and 4.
+     * [jvmArgs]. Defaults to 1: one server runs every spec in discovery order.
      */
     abstract val parallelServers: Property<Int>
 

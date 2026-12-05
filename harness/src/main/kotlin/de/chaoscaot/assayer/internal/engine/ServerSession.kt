@@ -24,10 +24,6 @@ import java.net.SocketTimeoutException
 import java.util.ArrayDeque
 import java.util.Properties
 import java.util.concurrent.TimeUnit
-import java.util.jar.JarFile
-import java.util.jar.JarOutputStream
-import java.util.jar.Manifest
-import java.util.zip.ZipEntry
 
 /**
  * One Paper server process. Server [index] 0 lives in the configured server directory, further
@@ -37,8 +33,12 @@ internal class ServerSession(
     private val config: HarnessConfig,
     private val index: Int,
     private val launch: ServerLaunch,
+    /** The harness plugin, built once by the engine for every server. */
+    private val runtimeJar: Lazy<File>,
 ) : AutoCloseable {
     private var process: Process? = null
+    /** Whether the server reported that every spec it took has run. */
+    @Volatile private var completed = false
     private val logTail = ArrayDeque<String>()
     @Volatile private var startedAt: Long = 0
     private val serverDir = if (index == 0) config.serverDir else File(config.serverDir.parentFile, "${config.serverDir.name}-${index + 1}")
@@ -125,15 +125,14 @@ internal class ServerSession(
 
         val plugins = File(dir, "plugins").apply { mkdirs() }
         plugins.listFiles { f -> f.isFile && f.name.endsWith(".jar") }?.forEach { check(it.delete()) { "Could not delete $it" } }
-        val pluginNames = config.pluginJars.map { jar ->
+        config.pluginJars.forEach { jar ->
             // Projects in different directories can produce jars with the same name.
             val target = generateSequence(0) { it + 1 }
                 .map { File(plugins, if (it == 0) jar.name else "$it-${jar.name}") }
                 .first { !it.exists() && !it.name.equals("assayer-runtime.jar", ignoreCase = true) }
             jar.copyTo(target)
-            pluginName(jar)
         }
-        writeHarnessPlugin(File(plugins, "assayer-runtime.jar"), pluginNames)
+        runtimeJar.value.copyTo(File(plugins, "assayer-runtime.jar"))
         copyServerFiles(dir)
         disableNether(dir, properties["allow-nether"]?.toBooleanStrictOrNull() ?: true)
     }
@@ -236,89 +235,6 @@ internal class ServerSession(
         Properties().apply { file.inputStream().use { load(it) } }
     }
 
-    private fun pluginName(jar: File): String = JarFile(jar).use { jf ->
-        val entry = jf.getEntry("paper-plugin.yml") ?: jf.getEntry("plugin.yml")
-            ?: error("$jar contains neither paper-plugin.yml nor plugin.yml")
-        jf.getInputStream(entry).bufferedReader().lineSequence()
-            .firstOrNull { it.startsWith("name:") }
-            ?.substringAfter(':')?.trim()?.trim('"', '\'')
-            ?: error("No name in ${entry.name} of $jar")
-    }
-
-    /**
-     * Builds the harness plugin: a descriptor plus every class on the server classpath (test
-     * classes, the harness, their libraries). They must live in the plugin jar itself: only the
-     * plugin's own classloader can see the plugin under test through `join-classpath`.
-     */
-    private fun writeHarnessPlugin(target: File, dependsOn: List<String>) {
-        val yml = buildString {
-            appendLine("name: Assayer")
-            appendLine("version: '1'")
-            appendLine("main: de.chaoscaot.assayer.internal.runtime.HarnessPlugin")
-            appendLine("api-version: '${apiVersion()}'")
-            if (dependsOn.isNotEmpty()) {
-                appendLine("dependencies:")
-                appendLine("  server:")
-                dependsOn.forEach {
-                    appendLine("    '$it':")
-                    appendLine("      load: BEFORE")
-                    appendLine("      required: true")
-                    appendLine("      join-classpath: true")
-                }
-            }
-        }
-        val manifest = Manifest().apply { mainAttributes.putValue("Manifest-Version", "1.0") }
-        val seen = HashSet<String>()
-        val services = LinkedHashMap<String, StringBuilder>()
-        JarOutputStream(target.outputStream().buffered(), manifest).use { out ->
-            fun add(name: String, bytes: () -> ByteArray) {
-                when {
-                    name.startsWith("META-INF/services/") && !name.endsWith("/") ->
-                        services.getOrPut(name) { StringBuilder() }.append(String(bytes())).append('\n')
-                    skipEntry(name) -> {}
-                    seen.add(name) -> {
-                        out.putNextEntry(ZipEntry(name))
-                        out.write(bytes())
-                        out.closeEntry()
-                    }
-                }
-            }
-            out.putNextEntry(ZipEntry("paper-plugin.yml"))
-            out.write(yml.toByteArray())
-            out.closeEntry()
-            for (entry in config.serverClasspath) {
-                when {
-                    entry.isDirectory -> entry.walkTopDown().filter { it.isFile }.forEach { f ->
-                        add(f.relativeTo(entry).invariantSeparatorsPath) { f.readBytes() }
-                    }
-                    entry.isFile && entry.extension == "jar" -> JarFile(entry).use { jar ->
-                        jar.entries().asSequence().filter { !it.isDirectory }.forEach { e ->
-                            add(e.name) { jar.getInputStream(e).use { it.readBytes() } }
-                        }
-                    }
-                }
-            }
-            services.forEach { (name, content) ->
-                out.putNextEntry(ZipEntry(name))
-                out.write(content.toString().toByteArray())
-                out.closeEntry()
-            }
-        }
-    }
-
-    private fun skipEntry(name: String): Boolean {
-        val upper = name.uppercase()
-        return name == "module-info.class" || name.endsWith("/module-info.class") || upper == "META-INF/MANIFEST.MF" ||
-            (upper.startsWith("META-INF/") && (upper.endsWith(".SF") || upper.endsWith(".DSA") || upper.endsWith(".RSA") || upper.endsWith(".EC"))) ||
-            name == "plugin.yml" || name == "paper-plugin.yml"
-    }
-
-    /** `26.3` from the paper-api on the classpath (apiVersioning.json), else a safe default. */
-    private fun apiVersion(): String {
-        val json = javaClass.classLoader.getResourceAsStream("apiVersioning.json")?.use { String(it.readBytes()) }
-        return json?.let { Regex("\"currentApiVersion\"\\s*:\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1) } ?: "1.21"
-    }
-
     // ---- process ----
 
     private fun startServer(port: Int) {
@@ -378,7 +294,7 @@ internal class ServerSession(
             if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly()
         }
         p.waitFor(10, TimeUnit.SECONDS)
-        launch.exited(index, if (p.isAlive) -1 else p.exitValue())
+        launch.exited(index, if (p.isAlive) -1 else p.exitValue(), completed)
     }
 
     private fun tail(): String = synchronized(logTail) { logTail.joinToString("\n") } +
@@ -402,7 +318,7 @@ internal class ServerSession(
         val specStartedAt = HashMap<SpecDescriptor, Long>()
 
         try {
-            loop@ while (true) {
+            while (true) {
                 when (val type = input.readInt()) {
                     Wire.NEXT -> {
                         val spec = queue.next()
@@ -450,11 +366,18 @@ internal class ServerSession(
                         val value = input.readLongString()
                         if (d != null) listener.reportingEntryPublished(d, ReportEntry.from(key, value))
                     }
-                    Wire.DONE -> break@loop
+                    Wire.DONE -> {
+                        // The runtime also says DONE after its runner failed; then something is still open.
+                        if (started.isEmpty() && assigned.all { it in reported }) {
+                            completed = true
+                            return null
+                        }
+                        throw IllegalStateException("The server stopped running specs before they finished")
+                    }
                     else -> error("Unknown message type $type")
                 }
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             val crash = when (e) {
                 is EOFException -> ServerCrashedException("The server stopped while tests were running", tail())
                 is SocketTimeoutException -> ServerCrashedException("The server stopped responding (main thread blocked?)", tail())
@@ -467,7 +390,6 @@ internal class ServerSession(
             }
             return crash
         }
-        return null
     }
 
     private fun result(status: Int, failure: RemoteFailure?): TestExecutionResult = when (status) {

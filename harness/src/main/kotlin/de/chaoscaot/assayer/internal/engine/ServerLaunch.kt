@@ -15,20 +15,22 @@ import java.util.jar.JarFile
  *
  * Paperclip extracts Paper and its libraries into the bundler cache and then loads them through
  * its own class loader. Once they are extracted, the server starts straight from those jars on the
- * class path instead. Paper runs the same way, and the JVM can then map a class data sharing (CDS)
- * archive of the classes Paper loads, which takes a few seconds off every start. The first run
- * with a new JDK, Paper build or `jvmArgs` records the archive when server 1 exits.
+ * class path instead, in the order Paperclip would use, so Paper runs on the system class loader.
+ * The JVM can then map a class data sharing (CDS) archive of the classes Paper loads, which takes a
+ * few seconds off every start. The first local run with a new JDK, Paper build or `jvmArgs`
+ * records the archive when server 1 exits. CI runs (the `CI` environment variable is set) and runs
+ * with a Java agent or debugger don't record, since they rarely keep the cache or can't write it.
  */
 internal class ServerLaunch private constructor(
     private val config: HarnessConfig,
     /** Paper and its libraries, or null to start through Paperclip. */
-    private val classpath: List<File>?,
-    private val mainClass: String?,
+    private val paper: ExtractedPaper?,
     /** An archive recorded by an earlier run. */
     private val archive: File?,
     /** Where server 1 records a new archive, moved to [Recording.target] once the server exits cleanly. */
     private val recording: Recording?,
 ) {
+    private class ExtractedPaper(val classpath: List<File>, val mainClass: String, val nativeAccess: String?)
     private class Recording(val tmp: File, val target: File, val failed: File)
 
     /** The JVM writes the archive as it exits, so server 1 gets longer to stop while recording. */
@@ -37,9 +39,18 @@ internal class ServerLaunch private constructor(
 
     fun command(index: Int, port: Int, serverDir: File): List<String> = buildList {
         add(config.java.absolutePath)
+        if (archive != null || recording != null) {
+            // The JDK's base archive was built without the native access flag below, so the JVM
+            // logs an "[error][cds]" line about it on every start, although the archive works. That
+            // line would only mislead someone reading the server log. `jvmArgs` can turn it back on.
+            add("-Xlog:cds=off")
+            add("-Xlog:aot=off")
+        }
         addAll(config.jvmArgs)
         if (archive != null) add("-XX:SharedArchiveFile=${archive.absolutePath}")
         if (recording != null && index == 0) add("-XX:ArchiveClassesAtExit=${recording.tmp.absolutePath}")
+        // Paperclip's manifest grants this to the jar; started from the class path, the JVM needs the flag.
+        paper?.nativeAccess?.let { add("--enable-native-access=$it") }
         add("-Dassayer.port=$port")
         config.bundlerRepoDir?.let { add("-DbundlerRepoDir=${it.absolutePath}") }
         add("-Dpaper.disableStartupVersionCheck=true")
@@ -48,10 +59,10 @@ internal class ServerLaunch private constructor(
         add("-Dnet.kyori.ansi.colorLevel=none")
         add("-Dterminal.jline=false")
         add("-Dterminal.ansi=false")
-        if (classpath != null && mainClass != null) {
+        if (paper != null) {
             add("-cp")
-            add(classpath.joinToString(File.pathSeparator) { it.absolutePath })
-            add(mainClass)
+            add(paper.classpath.joinToString(File.pathSeparator) { it.absolutePath })
+            add(paper.mainClass)
         } else {
             add("-jar")
             add(config.paperJar.absolutePath)
@@ -65,21 +76,24 @@ internal class ServerLaunch private constructor(
 
     /**
      * Called once the process of server [index] has ended. Keeps a recorded archive after a clean
-     * exit. After a failed recording it leaves a marker, so later runs don't pay for recording
-     * again until the JDK, Paper build or `jvmArgs` change.
+     * exit. When the tests finished ([completed]) but no archive came out, it leaves a marker, so
+     * later runs don't pay for recording again until the JDK, Paper build or `jvmArgs` change. A
+     * run that crashed says nothing about recording and leaves no marker.
      */
-    fun exited(index: Int, exitCode: Int) {
+    fun exited(index: Int, exitCode: Int, completed: Boolean) {
         val r = recording?.takeIf { index == 0 } ?: return
         if (exitCode != 0 || r.tmp.length() == 0L) {
             r.tmp.delete()
-            // A test run that crashed says nothing about recording; only a clean exit without an archive does.
-            if (exitCode == 0) r.failed.createNewFile()
+            if (completed) runCatching { r.failed.createNewFile() }
             return
         }
         try {
-            Files.move(r.tmp.toPath(), r.target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(r.tmp.toPath(), r.target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            try {
+                Files.move(r.tmp.toPath(), r.target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(r.tmp.toPath(), r.target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+            pruneArchives(r.target.parentFile)
         } catch (_: Exception) {
             r.tmp.delete()
         }
@@ -87,67 +101,113 @@ internal class ServerLaunch private constructor(
 
     companion object {
         fun prepare(config: HarnessConfig): ServerLaunch {
-            val (classpath, mainClass) = runCatching { extractedPaper(config) }.getOrNull()
-                ?: return ServerLaunch(config, null, null, null, null)
-            val target = archiveFile(config, classpath)
-            val failed = target?.let { File(it.path + ".failed") }
+            val paper = runCatching { extractedPaper(config) }.getOrNull()
+                ?: return ServerLaunch(config, null, null, null)
+            return runCatching { withArchive(config, paper) }.getOrNull() ?: ServerLaunch(config, paper, null, null)
+        }
+
+        private fun withArchive(config: HarnessConfig, paper: ExtractedPaper): ServerLaunch {
+            val target = archiveFile(config, paper.classpath) ?: return ServerLaunch(config, paper, null, null)
+            val failed = File(target.path + ".failed")
             return when {
-                target == null || failed!!.exists() -> ServerLaunch(config, classpath, mainClass, null, null)
-                target.isFile -> ServerLaunch(config, classpath, mainClass, target, null)
-                !supportsDynamicArchive(config) -> ServerLaunch(config, classpath, mainClass, null, null)
+                target.isFile -> ServerLaunch(config, paper, target, null)
+                failed.exists() || !mayRecord(config) || !supportsDynamicArchive(config) -> ServerLaunch(config, paper, null, null)
                 else -> {
                     target.parentFile.mkdirs()
+                    // Recordings of runs that were killed; one from a run that is still going is younger.
+                    target.parentFile.listFiles { f -> f.name.endsWith(".tmp") && f.lastModified() < System.currentTimeMillis() - STALE_MILLIS }
+                        ?.forEach { it.delete() }
                     val tmp = File(target.parentFile, "${target.name}.${ProcessHandle.current().pid()}.tmp")
-                    ServerLaunch(config, classpath, mainClass, null, Recording(tmp, target, failed))
+                    ServerLaunch(config, paper, null, Recording(tmp, target, failed))
                 }
             }
+        }
+
+        private fun mayRecord(config: HarnessConfig): Boolean =
+            System.getenv("CI").isNullOrEmpty() && config.jvmArgs.none { arg -> AGENT_FLAGS.any { arg.startsWith(it) } }
+
+        /** Keeps the newest archives; each is about 180 MB and a new JDK or Paper build adds one. */
+        private fun pruneArchives(dir: File) {
+            dir.listFiles { f -> f.name.endsWith(".jsa") }
+                ?.sortedByDescending { it.lastModified() }
+                ?.drop(KEEP_ARCHIVES)
+                ?.forEach { it.delete() }
         }
 
         /**
-         * Paper's jars in Paperclip's order (versions, then libraries), extracting them with
-         * Paperclip's patch-only mode first when needed. Null when there is no bundler cache or
-         * extraction failed; the server then starts through Paperclip as before.
+         * Paper's jars in Paperclip's class path order, extracting them with Paperclip's
+         * patch-only mode first when needed. Null when there is no bundler cache or extraction
+         * failed; the server then starts through Paperclip as before.
          */
-        private fun extractedPaper(config: HarnessConfig): Pair<List<File>, String>? {
+        private fun extractedPaper(config: HarnessConfig): ExtractedPaper? {
             val repo = config.bundlerRepoDir ?: return null
-            val (files, mainClass) = JarFile(config.paperJar).use { jar ->
+            val (classpath, mainClass, nativeAccess) = JarFile(config.paperJar).use { jar ->
                 fun text(name: String) = jar.getEntry(name)?.let { e -> jar.getInputStream(e).use { String(it.readBytes()) } }
-                fun list(kind: String) = text("META-INF/$kind.list").orEmpty().lines().filter { it.isNotBlank() }
-                    .map { File(repo, "$kind/${it.split('\t')[2]}") }
-                (list("versions") + list("libraries")) to (text("META-INF/main-class")?.trim() ?: return null)
+                // Paperclip collects each list in a HashMap keyed by the jar's path and puts versions
+                // before libraries. Iterating the same kind of map gives the same order, which matters
+                // because some classes exist in more than one jar.
+                fun list(kind: String): Collection<File> {
+                    val jars = java.util.HashMap<String, File>()
+                    text("META-INF/$kind.list").orEmpty().lines().filter { it.isNotBlank() }.forEach { line ->
+                        val path = line.split('\t')[2]
+                        jars[path] = File(repo, "$kind/$path")
+                    }
+                    return jars.values
+                }
+                Triple(
+                    list("versions") + list("libraries"),
+                    text("META-INF/main-class")?.trim() ?: return null,
+                    jar.manifest?.mainAttributes?.getValue("Enable-Native-Access"),
+                )
             }
-            if (files.isEmpty()) return null
-            // Written after a complete extraction, so a half-written jar from an interrupted run is never used.
+            if (classpath.isEmpty()) return null
+            val paper = ExtractedPaper(classpath, mainClass, nativeAccess)
+            // Lists every jar with its size and time after a complete extraction, so a half-written
+            // jar or one another Paper build wrote over is never used.
             val marker = File(repo, ".assayer-extracted-${config.paperJar.name}")
-            fun ready() = marker.isFile && files.all { it.isFile }
-            if (ready()) return files to mainClass
+            fun stamp() = classpath.joinToString("\n") { "${it.absolutePath}:${it.length()}:${it.lastModified()}" }
+            fun ready() = classpath.all { it.isFile } && marker.isFile && marker.readText() == stamp()
+            if (ready()) return paper
             repo.mkdirs()
             FileChannel.open(File(repo, ".assayer.lock").toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
                 channel.lock().use {
-                    if (!ready()) {
-                        marker.delete()
-                        val process = ProcessBuilder(
-                            config.java.absolutePath, "-Dpaperclip.patchonly=true", "-DbundlerRepoDir=${repo.absolutePath}",
-                            "-jar", config.paperJar.absolutePath,
-                        ).directory(repo).redirectErrorStream(true).redirectOutput(File(repo, "assayer-extract.log")).start()
-                        if (!process.waitFor(config.startupTimeoutSeconds, TimeUnit.SECONDS)) {
-                            process.destroyForcibly()
-                            return null
-                        }
-                        if (process.exitValue() != 0 || !files.all { it.isFile }) return null
-                        marker.createNewFile()
+                    if (ready()) return paper
+                    marker.delete()
+                    val process = ProcessBuilder(
+                        config.java.absolutePath, "-Dpaperclip.patchonly=true", "-DbundlerRepoDir=${repo.absolutePath}",
+                        "-jar", config.paperJar.absolutePath,
+                    ).directory(repo).redirectErrorStream(true).redirectOutput(File(repo, "assayer-extract.log")).start()
+                    // Keep the lock until Paperclip is gone, so no other run reads jars it is still writing.
+                    try {
+                        if (!process.waitFor(config.startupTimeoutSeconds, TimeUnit.SECONDS)) return null
+                    } finally {
+                        if (process.isAlive) process.destroyForcibly().waitFor()
                     }
+                    if (process.exitValue() != 0 || !classpath.all { it.isFile }) return null
+                    marker.writeText(stamp())
                 }
             }
-            return files to mainClass
+            return paper
         }
 
         /** Whether the server JVM knows `-XX:ArchiveClassesAtExit` (HotSpot). */
-        private fun supportsDynamicArchive(config: HarnessConfig): Boolean = runCatching {
-            val p = ProcessBuilder(config.java.absolutePath, "-XX:+PrintFlagsFinal", "-version").redirectErrorStream(true).start()
-            val flags = p.inputStream.bufferedReader().readText()
-            p.waitFor(30, TimeUnit.SECONDS) && Regex("\\sArchiveClassesAtExit\\s").containsMatchIn(flags)
-        }.getOrDefault(false)
+        private fun supportsDynamicArchive(config: HarnessConfig): Boolean {
+            val out = File.createTempFile("assayer-flags", ".txt")
+            return try {
+                val p = ProcessBuilder(config.java.absolutePath, "-XX:+PrintFlagsFinal", "-version")
+                    .redirectErrorStream(true).redirectOutput(out).start()
+                val exited = try {
+                    p.waitFor(30, TimeUnit.SECONDS)
+                } finally {
+                    if (p.isAlive) p.destroyForcibly().waitFor()
+                }
+                exited && p.exitValue() == 0 && Regex("\\sArchiveClassesAtExit\\s").containsMatchIn(out.readText())
+            } catch (_: Exception) {
+                false
+            } finally {
+                out.delete()
+            }
+        }
 
         /**
          * The archive for this JDK, class path and `jvmArgs`. The JVM refuses an archive that does
@@ -170,7 +230,10 @@ internal class ServerLaunch private constructor(
             return File(repo, "cds/paper-$key.jsa")
         }
 
-        private const val RECORDING_SECONDS = 300L
+        private const val RECORDING_SECONDS = 120L
+        private const val KEEP_ARCHIVES = 3
+        private val STALE_MILLIS = TimeUnit.HOURS.toMillis(6)
         private val CDS_FLAGS = listOf("-Xshare", "SharedArchiveFile", "ArchiveClassesAtExit", "AutoCreateSharedArchive", "AOTCache", "AOTMode", "AOTConfiguration")
+        private val AGENT_FLAGS = listOf("-agentlib", "-agentpath", "-javaagent", "-Xrunjdwp", "-Xdebug")
     }
 }

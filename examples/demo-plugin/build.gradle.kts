@@ -31,6 +31,7 @@ assayer {
     serverProperties.put("difficulty", "hard") // wins over src/test/server/server.properties
     // Some plugins read meaning from the world's name, e.g. the owner's id on a per-player server.
     worldName = "42"
+    parallelServers = 2 // the specs run on two servers at once
 }
 
 // Run subsets by tag: ./gradlew unitTest / e2eTest
