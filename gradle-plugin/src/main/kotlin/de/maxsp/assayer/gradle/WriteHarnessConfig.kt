@@ -10,6 +10,7 @@ import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -27,6 +28,13 @@ abstract class WriteHarnessConfig : DefaultTask() {
     @get:InputFiles @get:PathSensitive(PathSensitivity.ABSOLUTE) abstract val pluginJars: ConfigurableFileCollection
     @get:Classpath abstract val serverClasspath: ConfigurableFileCollection
     @get:Input abstract val jvmArgs: ListProperty<String>
+    @get:Input abstract val serverArgs: ListProperty<String>
+    /** Ordered root paths: later roots win. The test task tracks their contents. */
+    @get:Input abstract val serverFiles: ListProperty<String>
+    /** Roots that may be missing: the default src/test/server. */
+    @get:Input abstract val optionalServerFiles: ListProperty<String>
+    @get:Input @get:Optional abstract val worldTemplate: Property<String>
+    @get:Input abstract val worldName: Property<String>
     @get:Input abstract val serverProperties: MapProperty<String, String>
     @get:Input abstract val startupTimeoutSeconds: Property<Long>
     @get:Input abstract val shutdownTimeoutSeconds: Property<Long>
@@ -45,6 +53,13 @@ abstract class WriteHarnessConfig : DefaultTask() {
         p["pluginJars"] = pluginJars.files.joinToString(File.pathSeparator) { it.absolutePath }
         p["serverClasspath"] = serverClasspath.files.filter { it.exists() }.joinToString(File.pathSeparator) { it.absolutePath }
         p["jvmArgs"] = jvmArgs.get().joinToString("\n")
+        p["serverArgs"] = serverArgs.get().joinToString("\n")
+        // All configured roots, existing or not: the engine checks them when the server starts, so a
+        // directory created later is picked up without this task rerunning.
+        p["serverFiles"] = serverFiles.get().joinToString(File.pathSeparator)
+        p["optionalServerFiles"] = optionalServerFiles.get().joinToString(File.pathSeparator)
+        worldTemplate.orNull?.let { p["worldTemplate"] = it }
+        p["worldName"] = worldName.get()
         serverProperties.get().forEach { (k, v) -> p["server.$k"] = v }
         p["startupTimeoutSeconds"] = startupTimeoutSeconds.get().toString()
         p["shutdownTimeoutSeconds"] = shutdownTimeoutSeconds.get().toString()

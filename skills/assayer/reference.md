@@ -164,7 +164,11 @@ assayer {
     paperBuild = 273
     pluginJar = tasks.named<Jar>("myJar").flatMap { it.archiveFile }   // default: jar, or shadowJar if `com.gradleup.shadow` is applied
     extraPlugins.from(file("libs/LuckPerms.jar"))   // for another project's plugin: dependencies { assayerPlugin(project(":shared")) }
-    serverProperties.put("difficulty", "hard")
+    serverProperties.put("difficulty", "hard")  // wins over src/test/server/server.properties
+    serverFiles.from(file("src/shared-server")) // default: src/test/server; copied into the server dir, later ones win
+    worldTemplate = file("src/test/world")    // default if it exists: world folder copied as the main world
+    worldName = "world"                       // main world's name (level-name), Bukkit.getWorlds()[0].name
+    serverArgs = listOf("--max-players=150")  // Paper arguments; ones that move worlds, plugins or configs are rejected
     jvmArgs = listOf("-Xmx3G")                // default -Xms1G -Xmx2G
     startupTimeoutSeconds = 300L
     freshWorld = true                         // default: delete the world before each run

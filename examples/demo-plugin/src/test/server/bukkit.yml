@@ -1,0 +1,6 @@
+# Replaces the harness's bukkit.yml, so it keeps connection-throttle: -1 for players joining quickly.
+settings:
+  allow-end: false
+  connection-throttle: -1
+  # Ignored: Assayer keeps the world in the server directory, where it seeds the template.
+  world-container: worlds
