@@ -26,6 +26,11 @@ tasks.jar {
 assayer {
     acceptEula = true // https://aka.ms/MinecraftEULA
     showServerOutput = providers.gradleProperty("serverOutput").map { it.toBoolean() }.orElse(false)
+    // Server files come from src/test/server and the main world from src/test/world (the defaults).
+    serverArgs = listOf("--max-players=150")
+    serverProperties.put("difficulty", "hard") // wins over src/test/server/server.properties
+    // Some plugins read meaning from the world's name, e.g. the owner's id on a per-player server.
+    worldName = "42"
 }
 
 // Run subsets by tag: ./gradlew unitTest / e2eTest

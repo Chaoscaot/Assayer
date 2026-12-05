@@ -1,0 +1,5 @@
+# Replaces the plugin's default config for the test server.
+welcome-message: "Welcome, <player>!"
+blocked-names:
+  - Griefer
+diamond-reward: 3

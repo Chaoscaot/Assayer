@@ -15,7 +15,13 @@ internal data class HarnessConfig(
     val pluginJars: List<File>,
     val serverClasspath: List<File>,
     val jvmArgs: List<String>,
+    val serverArgs: List<String>,
+    val serverFiles: List<File>,
+    /** serverFiles roots that may be missing (the default src/test/server). */
+    val optionalServerFiles: List<File>,
+    val worldTemplate: File?,
     val serverProperties: Map<String, String>,
+    val worldName: String,
     val startupTimeoutSeconds: Long,
     val shutdownTimeoutSeconds: Long,
     val freshWorld: Boolean,
@@ -38,9 +44,14 @@ internal data class HarnessConfig(
                 bundlerRepoDir = p.getProperty("bundlerRepoDir")?.takeIf { it.isNotBlank() }?.let(::File),
                 pluginJars = files("pluginJars"),
                 serverClasspath = files("serverClasspath"),
-                jvmArgs = p.getProperty("jvmArgs", "").split('\n').filter { it.isNotBlank() },
+                jvmArgs = lines(p.getProperty("jvmArgs", "")),
+                serverArgs = lines(p.getProperty("serverArgs", "")),
+                serverFiles = files("serverFiles"),
+                optionalServerFiles = files("optionalServerFiles"),
+                worldTemplate = p.getProperty("worldTemplate")?.takeIf { it.isNotBlank() }?.let(::File),
                 serverProperties = p.stringPropertyNames().filter { it.startsWith("server.") }
                     .associate { it.removePrefix("server.") to p.getProperty(it) },
+                worldName = p.getProperty("worldName", "world"),
                 startupTimeoutSeconds = p.getProperty("startupTimeoutSeconds", "300").toLong(),
                 shutdownTimeoutSeconds = p.getProperty("shutdownTimeoutSeconds", "60").toLong(),
                 freshWorld = p.getProperty("freshWorld", "true").toBoolean(),
@@ -48,5 +59,7 @@ internal data class HarnessConfig(
                 eulaAccepted = p.getProperty("eula", "false").toBoolean(),
             )
         }
+
+        private fun lines(value: String) = value.split('\n').filter { it.isNotBlank() }
     }
 }
