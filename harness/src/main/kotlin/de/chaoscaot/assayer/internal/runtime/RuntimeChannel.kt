@@ -37,7 +37,7 @@ internal class RuntimeChannel(private val socket: Socket) : AutoCloseable {
     fun finished(path: List<String>, status: Int, failure: Throwable?) = send(Wire.FINISHED) {
         writePath(path)
         writeInt(status)
-        writeFailure(failure?.let { RemoteFailure.of(it) })
+        writeFailure(failure?.let { RemoteFailure.of(DuplicateClassHint.explain(it)) })
     }
 
     fun report(path: List<String>, key: String, value: String) = send(Wire.REPORT) {

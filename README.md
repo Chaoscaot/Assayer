@@ -254,7 +254,7 @@ assayer {
     worldName = "world"                       // the main world's name (level-name)
     freshWorld = true                        // delete the world before each run
     showServerOutput = false                 // the log is always in build/assayer/server/logs
-    providedByPlugin.from(configurations.named("pluginLibraries"))
+    providedByPlugin.from(configurations.named("pluginLibraries")) // libraries your PluginLoader adds
 }
 ```
 
@@ -343,10 +343,11 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
   spot 128 blocks apart to keep them out of each other's way.
 - **No restarting Paper plugins.** Paper detaches a disabled Paper plugin's classloader, so it can
   never be enabled again in the same server. `restart()` only works for `plugin.yml` plugins.
-- **Shared libraries.** Libraries on your plugin's `runtimeClasspath` (Kotlin, for example) are
-  left out of the harness jar so tests use the plugin's copy. If your plugin loads a library some
-  other way, add it to `providedByPlugin`, otherwise passing its types between test and plugin
-  fails with `ClassCastException`.
+- **Libraries from a PluginLoader.** Libraries on your plugin's `runtimeClasspath` (Kotlin, for
+  example) or in its `plugin.yml` `libraries:` list are left out of the harness jar so tests use the
+  plugin's copy. Assayer can't see what a `PluginLoader` adds; put those libraries in
+  `providedByPlugin`. Otherwise passing their types between test and plugin fails, and the failure
+  names the class that was loaded twice.
 - **Gradle only.** Specs need the config the Gradle plugin writes. IntelliJ's "run test" works when
   it delegates to Gradle, which is the default.
 - **JUnit 6.** The engine uses JUnit Platform 6.1. Projects still on JUnit 5 need to upgrade.
@@ -359,7 +360,7 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
 | `gradle-plugin/` | `de.chaoscaot.assayer` Gradle plugin |
 | `build-logic/` | patches the Paper server jar (from Mojang's jar plus Paper's bsdiff patch) so the harness compiles against server internals |
 | `examples/demo-plugin/` | a Kotlin Paper plugin with 65 tests of every kind above |
-| `examples/monorepo/` | a plugin and the shared library plugin it depends on, built in one Gradle build |
+| `examples/monorepo/` | a plugin and the shared library plugin it depends on, plus a `plugin.yml` plugin with `libraries:`, built in one Gradle build |
 
 Build with `./gradlew build`; run the demo suite with `cd examples/demo-plugin && ./gradlew test`
 and the multi-project example with `cd examples/monorepo && ./gradlew test`.

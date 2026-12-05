@@ -12,5 +12,5 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "monorepo"
-// A shared library plugin and a plugin that depends on it, built side by side.
-include("shared", "plugin")
+// A shared library plugin, a plugin that depends on it, and a plugin.yml plugin with `libraries:`.
+include("shared", "plugin", "libraries")

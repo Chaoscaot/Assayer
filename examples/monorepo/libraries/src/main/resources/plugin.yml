@@ -1,0 +1,6 @@
+name: Inventory
+version: '1.0.0'
+main: de.chaoscaot.inventory.InventoryPlugin
+api-version: '26.3'
+libraries:
+  - org.apache.commons:commons-collections4:4.4
