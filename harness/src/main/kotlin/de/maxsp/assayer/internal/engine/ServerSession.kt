@@ -89,12 +89,12 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
         }
 
         val plugins = File(dir, "plugins").apply { mkdirs() }
-        plugins.listFiles { f -> f.isFile && f.name.endsWith(".jar") }?.forEach { it.delete() }
+        plugins.listFiles { f -> f.isFile && f.name.endsWith(".jar") }?.forEach { check(it.delete()) { "Could not delete $it" } }
         val pluginNames = config.pluginJars.map { jar ->
             // Projects in different directories can produce jars with the same name.
             val target = generateSequence(0) { it + 1 }
                 .map { File(plugins, if (it == 0) jar.name else "$it-${jar.name}") }
-                .first { !it.exists() && it.name != "assayer-runtime.jar" }
+                .first { !it.exists() && !it.name.equals("assayer-runtime.jar", ignoreCase = true) }
             jar.copyTo(target)
             pluginName(jar)
         }
