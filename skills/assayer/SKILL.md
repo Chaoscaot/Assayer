@@ -211,9 +211,15 @@ you can name why that was not possible.
   Gradle's `maxParallelForks` at 1 and do not start two test runs of one project at once; they
   share `build/assayer/server`.
 - The world is reset every run, but the rest of `build/assayer/server` is not: plugin data
-  folders (saved `config.yml`, databases), `ops.json` and ban lists survive. After changing a
+  folders (saved `config.yml`, databases), `ops.json` and ban lists survive. Put configs the tests
+  rely on in `src/test/server` (same layout as the server directory, e.g.
+  `plugins/<PluginName>/config.yml`); they are copied in every run. Otherwise, after changing a
   default config or database schema, delete `build/assayer/server/plugins/<PluginName>`. For a
   full reset, including ops and bans, run `./gradlew clean`.
+- Tests that need a prepared map get it from `src/test/world`, a world folder copied as the main
+  world before each run (with `freshWorld`, the default); `worldName` sets the world's name. Since Minecraft 26.1, `world.worldFolder`
+  is `<world>/dimensions/minecraft/overworld`, so plugin data the plugin reads from the world
+  folder goes there in the template.
 - Paper plugins (`paper-plugin.yml`) cannot be disabled and re-enabled in the same server.
   `restart(plugin)` only works for `plugin.yml` plugins. Test `onDisable` logic by calling the
   code it calls.

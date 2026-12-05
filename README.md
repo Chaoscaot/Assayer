@@ -247,11 +247,69 @@ assayer {
     extraPlugins.from(file("libs/LuckPerms.jar"))
     serverProperties.put("difficulty", "hard")
     jvmArgs = listOf("-Xmx3G")
+    serverArgs = listOf("--max-players=150")  // passed to Paper after --nogui
+    serverFiles.setFrom("src/shared-server", "src/test/server") // copied in order, later ones win
+    worldTemplate = file("src/test/world")    // the default (if it exists); copied as the main world
+    worldName = "world"                       // the main world's name (level-name)
     freshWorld = true                        // delete the world before each run
     showServerOutput = false                 // the log is always in build/assayer/server/logs
     providedByPlugin.from(configurations.named("pluginLibraries"))
 }
 ```
+
+### Server files
+
+Everything in `src/test/server` is copied into the server directory before each run, over the
+harness defaults. Put Paper and plugin configs there in the layout the server uses:
+
+```
+src/test/server/
+  server.properties              merged into the generated file, not replacing it
+  bukkit.yml, spigot.yml
+  config/paper-global.yml
+  config/paper-world-defaults.yml
+  plugins/YourPlugin/config.yml  replaces the plugin's default config
+```
+
+A file you delete from `src/test/server` is deleted from the server on the next run.
+`serverProperties` in the build script win over the `server.properties` file. The file cannot
+change `online-mode`, `enforce-secure-profile`, `white-list` or `enforce-whitelist`, which fake
+players need off, `server-ip` or
+`server-port`, which keep the server on a free local port, or `level-name`, which comes from
+`worldName`. A `bukkit.yml` replaces the harness's one, so keep
+`connection-throttle: -1` in it or players joining in quick succession get throttled. `eula.txt` is
+ignored; use `acceptEula`. Plugin jars don't belong here; add them with `extraPlugins`. Fake players
+connect directly, so keep BungeeCord (`spigot.yml`) and Velocity forwarding (`paper-global.yml`)
+off in copied configs.
+
+### The main world
+
+Tests that need a prepared map, such as arenas, regions or builds, get it from a world template:
+a world folder in `src/test/world` that is copied as the main world before each run. With
+`freshWorld = false` it is only copied when the world does not exist yet.
+
+```
+src/test/world/
+  level.dat
+  dimensions/minecraft/overworld/
+    region/                      the map
+    regions.yapion               plugin data the plugin reads from world.worldFolder
+```
+
+Since Minecraft 26.1, `world.worldFolder` is `dimensions/minecraft/overworld` inside the world, so
+plugin data stored "in the world folder" belongs there. The easiest way to make a template is to
+let a test server write the world and copy `build/assayer/server/<worldName>` (without `players/`
+and `session.lock`). Going by Paper 26.3's migration code (not
+tested with a real older world), Paper migrates a world with `region/` next to `level.dat` every
+time the template is copied in. It moves Minecraft's own files and leaves everything else in the
+world root, where `world.worldFolder` no longer points.
+
+`worldName` sets the main world's name (a `level-name` entry in `serverProperties` takes
+precedence), which is what `Bukkit.getWorlds()[0].name` returns, for
+plugins that read meaning from it (for example the owner's id on a per-player server). `serverArgs`
+that would change what the harness manages are rejected: the world and plugin directories
+(`--world-container`, `--level-name`, `--plugins`), the config files (`--config`, `--bukkit-settings`,
+`--spigot-settings`, `--paper-dir`), `--online-mode`, `--port` and `--host`.
 
 The server lives in `build/assayer/server`. Paper's patched jar and libraries are cached in
 `~/.gradle/caches/assayer`, so only the first run downloads anything.
@@ -299,7 +357,7 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
 | `harness/` | DSL, assertions, JUnit engine, in-server runner, fake client |
 | `gradle-plugin/` | `de.maxsp.assayer` Gradle plugin |
 | `build-logic/` | patches the Paper server jar (from Mojang's jar plus Paper's bsdiff patch) so the harness compiles against server internals |
-| `examples/demo-plugin/` | a Kotlin Paper plugin with 46 tests of every kind above |
+| `examples/demo-plugin/` | a Kotlin Paper plugin with 65 tests of every kind above |
 | `examples/monorepo/` | a plugin and the shared library plugin it depends on, built in one Gradle build |
 
 Build with `./gradlew build`; run the demo suite with `cd examples/demo-plugin && ./gradlew test`

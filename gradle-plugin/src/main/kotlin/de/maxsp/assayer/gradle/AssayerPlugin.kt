@@ -30,6 +30,15 @@ class AssayerPlugin : Plugin<Project> {
         ext.paperBuild.convention(build.paperBuild)
         ext.acceptEula.convention(false)
         ext.jvmArgs.convention(listOf("-Xms1G", "-Xmx2G"))
+        ext.serverArgs.convention(emptyList())
+        ext.worldName.convention("world")
+        val defaultServerFiles = project.layout.projectDirectory.dir("src/test/server")
+        ext.serverFiles.from(defaultServerFiles)
+        ext.worldTemplate.convention(
+            project.layout.projectDirectory.dir("src/test/world").let { dir ->
+                project.provider { dir.takeIf { it.asFile.isDirectory } }
+            },
+        )
         ext.javaLauncher.convention(toolchains.launcherFor { it.languageVersion.set(JavaLanguageVersion.of(25)) })
         ext.startupTimeoutSeconds.convention(300L)
         ext.shutdownTimeoutSeconds.convention(60L)
@@ -123,6 +132,11 @@ class AssayerPlugin : Plugin<Project> {
             t.pluginJars.from(ext.pluginJar, ext.extraPlugins, extraPluginJars)
             t.serverClasspath.from(serverClasspath)
             t.jvmArgs.set(ext.jvmArgs)
+            t.serverArgs.set(ext.serverArgs)
+            t.serverFiles.set(project.provider { ext.serverFiles.files.map { it.absolutePath } })
+            t.optionalServerFiles.set(listOf(defaultServerFiles.asFile.absolutePath))
+            t.worldTemplate.set(ext.worldTemplate.map { it.asFile.absolutePath })
+            t.worldName.set(ext.worldName)
             t.serverProperties.set(ext.serverProperties)
             t.startupTimeoutSeconds.set(ext.startupTimeoutSeconds)
             t.shutdownTimeoutSeconds.set(ext.shutdownTimeoutSeconds)
@@ -138,6 +152,8 @@ class AssayerPlugin : Plugin<Project> {
             test.inputs.files(config.flatMap { it.outputFile }).withPropertyName("assayerConfig")
             test.inputs.files(serverClasspath).withPropertyName("assayerServerClasspath")
             test.inputs.files(ext.pluginJar, ext.extraPlugins, extraPluginJars).withPropertyName("assayerPlugins")
+            test.inputs.files(ext.serverFiles).withPropertyName("assayerServerFiles")
+            test.inputs.files(ext.worldTemplate).withPropertyName("assayerWorldTemplate").optional()
             val configFile = config.flatMap { it.outputFile }
             test.jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dassayer.config=${configFile.get().asFile.absolutePath}") })
         }
