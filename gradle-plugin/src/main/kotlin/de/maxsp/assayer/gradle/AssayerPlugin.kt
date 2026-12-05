@@ -105,7 +105,9 @@ class AssayerPlugin : Plugin<Project> {
             .minus(serverProvided)
             .minus(sourceSets.getByName("main").output)
             .minus(ext.providedByPlugin)
-            .minus(extraPluginRuntime)
+            .minus(extraPluginJars)
+            // Lenient: only used for subtraction, and anything it can't resolve can't be on the test classpath either.
+            .minus(extraPluginRuntime.incoming.artifactView { it.lenient(true) }.files)
             .filter { f -> TEST_JVM_ONLY.none { f.name.startsWith(it) } }
 
         val serverDir = project.layout.buildDirectory.dir("assayer/server")
