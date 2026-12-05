@@ -368,7 +368,8 @@ and the multi-project example with `cd examples/monorepo && ./gradlew test`.
 
 Publishing a GitHub release tagged `v<x.y.z>` runs [`release.yml`](.github/workflows/release.yml),
 which publishes version `x.y.z` to Maven Central and the Gradle Plugin Portal. Bump the
-`-SNAPSHOT` version in `gradle.properties` afterwards.
+`-SNAPSHOT` version in `gradle.properties` afterwards. If one target fails, run the workflow by
+hand with the tag and only that target.
 
 The workflow needs these repository secrets: `MAVEN_CENTRAL_USERNAME` and
 `MAVEN_CENTRAL_PASSWORD` (a Central Portal user token), `SIGNING_KEY` (an ASCII-armored GPG
