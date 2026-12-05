@@ -1,4 +1,2 @@
-allprojects {
-    group = "de.maxsp.assayer"
-    version = "0.1.0-SNAPSHOT"
-}
+// The version lives in gradle.properties; releases override it with -Pversion=<x.y.z>.
+allprojects { group = "de.chaoscaot.assayer" }

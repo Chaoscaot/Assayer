@@ -1,7 +1,7 @@
 plugins {
     id("assayer.kotlin")
     `java-library`
-    `maven-publish`
+    id("assayer.publish")
 }
 
 val preparePaperServer by tasks.registering(PreparePaperServer::class) {
@@ -20,5 +20,3 @@ dependencies {
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     implementation("org.junit.platform:junit-platform-engine:6.1.3")
 }
-
-publishing { publications { create<MavenPublication>("maven") { from(components["java"]) } } }

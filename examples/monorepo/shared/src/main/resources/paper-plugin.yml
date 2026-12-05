@@ -1,4 +1,4 @@
 name: SharedLib
 version: '1.0.0'
-main: de.maxsp.shared.SharedLib
+main: de.chaoscaot.shared.SharedLib
 api-version: '26.3'

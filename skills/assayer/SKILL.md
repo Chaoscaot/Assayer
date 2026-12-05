@@ -14,31 +14,18 @@ under test may be Java or Kotlin; the specs are Kotlin.
 
 ## 1. Set up the project
 
-Skip this step if the build files already apply `de.maxsp.assayer`.
+Skip this step if the build files already apply `de.chaoscaot.assayer`.
 
-There is no published release yet. Clone Assayer next to the plugin and include it as a
-composite build:
-
-```bash
-git clone https://github.com/Chaoscaot/Assayer ../assayer
-```
-
-`settings.gradle.kts`:
-
-```kotlin
-pluginManagement {
-    includeBuild("../assayer")
-    repositories { gradlePluginPortal(); mavenCentral() }
-}
-includeBuild("../assayer")
-```
+Assayer is on the Gradle Plugin Portal and Maven Central, so `build.gradle.kts` only needs the
+plugin with a version. Use the latest release from
+https://github.com/Chaoscaot/Assayer/releases.
 
 `build.gradle.kts`:
 
 ```kotlin
 plugins {
     kotlin("jvm") version "2.4.20"
-    id("de.maxsp.assayer")
+    id("de.chaoscaot.assayer") version "0.1.0"
 }
 
 repositories { mavenCentral() }      // Assayer adds the PaperMC repository itself
@@ -65,7 +52,7 @@ repositories, set `configureDependencies = false` and declare:
 
 ```kotlin
 dependencies {
-    testImplementation("de.maxsp.assayer:harness:0.1.0-SNAPSHOT")
+    testImplementation("de.chaoscaot.assayer:harness:0.1.0")
     testImplementation("io.papermc.paper:paper-api:26.3.build.273-stable")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
 }
@@ -96,7 +83,7 @@ Put specs in `src/test/kotlin`. One class per feature, extending `PaperSpec`:
 ```kotlin
 package com.example
 
-import de.maxsp.assayer.*
+import de.chaoscaot.assayer.*
 
 class HealSpec : PaperSpec({
     tags(Tags.E2E)
