@@ -83,6 +83,9 @@ Packaging rules:
   `gradle.properties`. Otherwise Assayer expects the plugin jar to provide the Kotlin stdlib and
   the harness fails to load.
 - Plugins your plugin depends on (Vault, LuckPerms) go in `assayer { extraPlugins.from(...) }`.
+  One built by another project of the same build goes in
+  `dependencies { assayerPlugin(project(":shared")) }` (plus `compileOnly` and `testImplementation`
+  of it); do not bundle it into your own plugin jar.
 
 Other `assayer {}` options are in [reference.md](reference.md#gradle-configuration).
 

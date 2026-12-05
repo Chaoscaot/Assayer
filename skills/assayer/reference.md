@@ -163,7 +163,7 @@ assayer {
     paperVersion = "26.3"                     // default: the version the harness was built for
     paperBuild = 273
     pluginJar = tasks.named<Jar>("myJar").flatMap { it.archiveFile }   // default: jar, or shadowJar if `com.gradleup.shadow` is applied
-    extraPlugins.from(file("libs/LuckPerms.jar"))
+    extraPlugins.from(file("libs/LuckPerms.jar"))   // for another project's plugin: dependencies { assayerPlugin(project(":shared")) }
     serverProperties.put("difficulty", "hard")
     jvmArgs = listOf("-Xmx3G")                // default -Xms1G -Xmx2G
     startupTimeoutSeconds = 300L

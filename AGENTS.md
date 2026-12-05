@@ -7,7 +7,8 @@ proof their plugin code works.
   To use it from another repository, copy `skills/assayer/` into that repository's skills folder
   (`.claude/skills/` or `.agents/skills/`).
 - **Changing Assayer itself:** `./gradlew build` builds and checks the harness and Gradle plugin.
-  `cd examples/demo-plugin && ./gradlew test` runs the demo suite against a real server. Run both
+  `cd examples/demo-plugin && ./gradlew test` runs the demo suite against a real server, and
+  `cd examples/monorepo && ./gradlew test` the multi-project example. Run both
   before you finish. A change to the DSL updates `README.md` and `skills/assayer/` in the same
   commit.
 
