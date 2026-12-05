@@ -64,10 +64,7 @@ internal class ServerSession(
     // ---- server directory ----
 
     private fun prepareServerDirectory() {
-        check(config.eulaAccepted) {
-            "Running a Minecraft server requires accepting the Minecraft EULA (https://aka.ms/MinecraftEULA). " +
-                "Set `assayer { acceptEula = true }` in your build script to confirm you accept it."
-        }
+        check(config.eulaAccepted) { EULA_MESSAGE }
         validateSetup()
         val dir = serverDir.apply { mkdirs() }
         removeStaleServerFiles(dir)
@@ -195,7 +192,7 @@ internal class ServerSession(
         }
         config.worldTemplate?.let { template ->
             require(template.isDirectory) { "assayer.worldTemplate $template is not a directory" }
-            val reset = listOf(levelName, "${levelName}_nether", "${levelName}_the_end").map { File(config.serverDir, it).canonicalFile.toPath() }
+            val reset = listOf(levelName, "${levelName}_nether", "${levelName}_the_end").map { File(serverDir, it).canonicalFile.toPath() }
             require(reset.none { template.canonicalFile.toPath().startsWith(it) }) {
                 "assayer.worldTemplate $template is inside the world Assayer resets before each run; copy it somewhere else first"
             }
@@ -372,7 +369,7 @@ internal class ServerSession(
                             completed = true
                             return null
                         }
-                        throw IllegalStateException("The server stopped running specs before they finished")
+                        throw ServerCrashedException("The server stopped running specs before they finished", tail())
                     }
                     else -> error("Unknown message type $type")
                 }
@@ -429,6 +426,9 @@ private val RESERVED_NAMES = listOf(
     "server.properties", "bukkit.yml", "spigot.yml", "commands.yml", "eula.txt", SERVER_FILES_MANIFEST,
 )
 
+internal const val EULA_MESSAGE =
+    "Running a Minecraft server requires accepting the Minecraft EULA (https://aka.ms/MinecraftEULA). " +
+        "Set `assayer { acceptEula = true }` in your build script to confirm you accept it."
 private const val SERVER_FILES_MANIFEST = ".assayer-server-files"
 private const val PAPER_GLOBAL = "config/paper-global.yml"
 

@@ -117,7 +117,7 @@ returns. Call them on the main thread (test bodies already are).
 | `packets<T>()` | raw clientbound packets of type `T` (needs server internals, not on the test classpath by default) |
 | `receivedPackets()` | all clientbound packets (needs server internals, not on the test classpath by default) |
 | `clearReceived()` | forget everything received so far |
-| `syncClient()` | wait until every packet sent so far arrived |
+| `syncClient()` | wait until every packet sent so far arrived; usually returns within the tick, so use `eventually`/`nextTick` for scheduled work |
 | `kickReason` | disconnect-screen reason or null (not suspending) |
 
 ## Assertions

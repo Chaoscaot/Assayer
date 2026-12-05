@@ -34,7 +34,11 @@ class HarnessPlugin : JavaPlugin() {
                 } catch (t: Throwable) {
                     logger.log(Level.SEVERE, "Test run crashed", t)
                 } finally {
-                    channel.done()
+                    // The engine may be gone already; the server must stop either way.
+                    try {
+                        channel.done()
+                    } catch (_: Throwable) {
+                    }
                     server.shutdown()
                 }
             }

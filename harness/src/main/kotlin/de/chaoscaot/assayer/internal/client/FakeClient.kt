@@ -97,7 +97,8 @@ internal class FakeClient(val name: String, private val information: ClientInfor
      * microseconds, so the main thread waits up to [QUICK_SYNC_MILLIS] for it instead of resuming
      * a tick later. It must not wait longer: Paper queues packets behind ones that are not ready yet
      * (chunks waiting for light) and only drains that queue while the server ticks, so then this
-     * suspends while the server keeps ticking.
+     * suspends while the server keeps ticking. So it does not wait for a tick; scheduled work
+     * needs `eventually` or `nextTick`.
      */
     suspend fun sync(server: MinecraftServer) {
         if (!isConnected) return

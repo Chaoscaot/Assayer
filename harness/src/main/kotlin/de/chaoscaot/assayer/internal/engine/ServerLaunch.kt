@@ -110,8 +110,9 @@ internal class ServerLaunch private constructor(
             val target = archiveFile(config, paper.classpath) ?: return ServerLaunch(config, paper, null, null)
             val failed = File(target.path + ".failed")
             return when {
-                target.isFile -> ServerLaunch(config, paper, target, null)
-                failed.exists() || !mayRecord(config) || !supportsDynamicArchive(config) -> ServerLaunch(config, paper, null, null)
+                // Touched, so pruning removes the archives that were used least recently.
+                target.isFile -> ServerLaunch(config, paper, target.apply { setLastModified(System.currentTimeMillis()) }, null)
+                failed.exists() || !mayRecord(config) || !canRecord(config) -> ServerLaunch(config, paper, null, null)
                 else -> {
                     target.parentFile.mkdirs()
                     // Recordings of runs that were killed; one from a run that is still going is younger.
@@ -123,10 +124,13 @@ internal class ServerLaunch private constructor(
             }
         }
 
-        private fun mayRecord(config: HarnessConfig): Boolean =
-            System.getenv("CI").isNullOrEmpty() && config.jvmArgs.none { arg -> AGENT_FLAGS.any { arg.startsWith(it) } }
+        private fun mayRecord(config: HarnessConfig): Boolean {
+            if (!System.getenv("CI").isNullOrEmpty()) return false
+            val inherited = listOf("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS").flatMap { System.getenv(it).orEmpty().split(' ') }
+            return (config.jvmArgs + inherited).none { arg -> AGENT_FLAGS.any { arg.startsWith(it) } }
+        }
 
-        /** Keeps the newest archives; each is about 180 MB and a new JDK or Paper build adds one. */
+        /** Keeps the most recently used archives; each is about 180 MB and a new JDK or Paper build adds one. */
         private fun pruneArchives(dir: File) {
             dir.listFiles { f -> f.name.endsWith(".jsa") }
                 ?.sortedByDescending { it.lastModified() }
@@ -190,12 +194,18 @@ internal class ServerLaunch private constructor(
             return paper
         }
 
-        /** Whether the server JVM knows `-XX:ArchiveClassesAtExit` (HotSpot). */
-        private fun supportsDynamicArchive(config: HarnessConfig): Boolean {
+        /**
+         * Whether the server JVM can record an archive with these `jvmArgs`: it must be HotSpot,
+         * and some options, such as `--limit-modules`, make it refuse to start while recording.
+         */
+        private fun canRecord(config: HarnessConfig): Boolean {
             val out = File.createTempFile("assayer-flags", ".txt")
+            val archive = File.createTempFile("assayer-probe", ".jsa")
             return try {
-                val p = ProcessBuilder(config.java.absolutePath, "-XX:+PrintFlagsFinal", "-version")
-                    .redirectErrorStream(true).redirectOutput(out).start()
+                val p = ProcessBuilder(
+                    listOf(config.java.absolutePath) + config.jvmArgs +
+                        listOf("-XX:ArchiveClassesAtExit=${archive.absolutePath}", "-XX:+PrintFlagsFinal", "-version"),
+                ).redirectErrorStream(true).redirectOutput(out).start()
                 val exited = try {
                     p.waitFor(30, TimeUnit.SECONDS)
                 } finally {
@@ -206,6 +216,7 @@ internal class ServerLaunch private constructor(
                 false
             } finally {
                 out.delete()
+                archive.delete()
             }
         }
 

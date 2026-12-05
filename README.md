@@ -335,8 +335,8 @@ data sharing archive of the classes Paper loads. The first run records it when s
 which adds about 15 seconds once per JDK, Paper build and `jvmArgs`. The archives live in
 `~/.gradle/caches/assayer/bundler/<version>/cds` (the newest three are kept). Any class data
 sharing flag in `jvmArgs`, such as `-Xshare:off`, turns this off. Runs on CI (the `CI` environment
-variable is set) and runs with a Java agent or debugger in `jvmArgs` use an existing archive but
-never record one. Paper runs on the system class loader this way, not Paperclip's.
+variable is set) and runs with a Java agent or debugger use an existing archive but never record
+one. Delete the `cds` directory to record it again. Paper runs on the system class loader this way, not Paperclip's.
 
 ### Plugins from other projects
 

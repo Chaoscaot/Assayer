@@ -107,19 +107,21 @@ class AssayerEngine : TestEngine {
             listener.executionFinished(it, TestExecutionResult.failed(it.discoveryError))
         }
         val runnable = specs.filter { it.discoveryError == null && it.descendants.any { d -> d.isTest } }
-        if (runnable.isNotEmpty()) runOnServers(runnable, SynchronizedListener(listener))
-        listener.executionFinished(root, TestExecutionResult.successful())
+        val serverFailure = if (runnable.isNotEmpty()) runOnServers(runnable, SynchronizedListener(listener)) else null
+        listener.executionFinished(root, serverFailure?.let { TestExecutionResult.failed(it) } ?: TestExecutionResult.successful())
     }
 
     /**
      * Starts up to `parallelServers` servers that take specs from one queue. A spec runs on one
-     * server from start to end, so its tests still run in order and share that server.
+     * server from start to end, so its tests still run in order and share that server. Returns
+     * the first server failure when other servers ran all specs anyway, so the run still fails.
      */
-    private fun runOnServers(specs: List<SpecDescriptor>, listener: EngineExecutionListener) {
+    private fun runOnServers(specs: List<SpecDescriptor>, listener: EngineExecutionListener): Throwable? {
         val failures = ConcurrentLinkedQueue<Throwable>()
         var queue: SpecQueue? = null
         try {
             val config = HarnessConfig.load()
+            check(config.eulaAccepted) { EULA_MESSAGE }
             require(config.parallelServers >= 1) { "assayer.parallelServers must be at least 1, was ${config.parallelServers}" }
             val serverCount = config.parallelServers.coerceAtMost(specs.size)
             queue = SpecQueue(specs, File(config.serverDir.parentFile, "spec-durations.properties"), slowestFirst = serverCount > 1)
@@ -147,7 +149,7 @@ class AssayerEngine : TestEngine {
             listener.executionStarted(it)
             listener.executionFinished(it, TestExecutionResult.failed(cause))
         }
-        if (leftover.isEmpty()) failures.forEach { System.err.println("Assayer: a test server failed, its share of specs ran on the others: $it") }
+        return failures.firstOrNull()?.takeIf { leftover.isEmpty() }
     }
 
     /** Waits for every server, even when interrupted: each one still has to stop its process and report its specs. */
