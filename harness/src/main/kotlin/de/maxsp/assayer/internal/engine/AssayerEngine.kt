@@ -1,9 +1,9 @@
-package de.maxsp.mctest.internal.engine
+package de.maxsp.assayer.internal.engine
 
-import de.maxsp.mctest.ContainerNode
-import de.maxsp.mctest.Node
-import de.maxsp.mctest.PaperSpec
-import de.maxsp.mctest.TestNode
+import de.maxsp.assayer.ContainerNode
+import de.maxsp.assayer.Node
+import de.maxsp.assayer.PaperSpec
+import de.maxsp.assayer.TestNode
 import org.junit.platform.commons.support.ReflectionSupport
 import org.junit.platform.engine.EngineDiscoveryRequest
 import org.junit.platform.engine.ExecutionRequest
@@ -27,11 +27,11 @@ import java.lang.reflect.Modifier
  * JUnit Platform engine that discovers [PaperSpec]s in the Gradle test JVM, starts a Paper server
  * with the plugin under test, runs the specs inside it and reports results back to JUnit.
  */
-class McTestEngine : TestEngine {
+class AssayerEngine : TestEngine {
     override fun getId() = ENGINE_ID
 
     override fun discover(request: EngineDiscoveryRequest, uniqueId: UniqueId): TestDescriptor {
-        val engine = EngineDescriptor(uniqueId, "McTestHarness")
+        val engine = EngineDescriptor(uniqueId, "Assayer")
         val classNameFilters = request.getFiltersByType(ClassNameFilter::class.java)
         val specClasses = linkedSetOf<Class<*>>()
         val idSelections = mutableMapOf<String, MutableList<List<String>>>()
@@ -117,7 +117,7 @@ class McTestEngine : TestEngine {
     }
 
     companion object {
-        const val ENGINE_ID = "mctest"
+        const val ENGINE_ID = "assayer"
         const val SEGMENT_SPEC = "spec"
         const val SEGMENT_CONTEXT = "context"
         const val SEGMENT_TEST = "test"

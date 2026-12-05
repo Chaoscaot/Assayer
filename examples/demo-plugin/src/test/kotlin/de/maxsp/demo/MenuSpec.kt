@@ -1,16 +1,16 @@
 package de.maxsp.demo
 
-import de.maxsp.mctest.Click
-import de.maxsp.mctest.PaperSpec
-import de.maxsp.mctest.Tags
-import de.maxsp.mctest.click
-import de.maxsp.mctest.closeContainer
-import de.maxsp.mctest.messages
-import de.maxsp.mctest.shouldContainMessage
-import de.maxsp.mctest.rightClickAir
-import de.maxsp.mctest.shouldBe
-import de.maxsp.mctest.shouldContainItem
-import de.maxsp.mctest.shouldNotContainItem
+import de.maxsp.assayer.Click
+import de.maxsp.assayer.PaperSpec
+import de.maxsp.assayer.Tags
+import de.maxsp.assayer.click
+import de.maxsp.assayer.closeContainer
+import de.maxsp.assayer.messages
+import de.maxsp.assayer.shouldContainMessage
+import de.maxsp.assayer.rightClickAir
+import de.maxsp.assayer.shouldBe
+import de.maxsp.assayer.shouldContainItem
+import de.maxsp.assayer.shouldNotContainItem
 import org.bukkit.Material
 import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.inventory.InventoryCloseEvent

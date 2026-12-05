@@ -2,17 +2,17 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
-    id("mctest.kotlin")
+    id("assayer.kotlin")
     `java-gradle-plugin`
     `maven-publish`
 }
 
 gradlePlugin {
     plugins {
-        create("mctestharness") {
-            id = "de.maxsp.mctestharness"
-            implementationClass = "de.maxsp.mctest.gradle.McTestHarnessPlugin"
-            displayName = "McTestHarness"
+        create("assayer") {
+            id = "de.maxsp.assayer"
+            implementationClass = "de.maxsp.assayer.gradle.AssayerPlugin"
+            displayName = "Assayer"
             description = "Runs Kotlin DSL tests for Paper plugins inside a real Paper server"
         }
     }
@@ -39,5 +39,5 @@ tasks.processResources {
         "paperApi" to PaperTarget.API,
     )
     inputs.properties(props)
-    filesMatching("mctestharness-build.properties") { expand(props) }
+    filesMatching("assayer-build.properties") { expand(props) }
 }

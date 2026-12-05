@@ -1,10 +1,10 @@
 package de.maxsp.demo
 
-import de.maxsp.mctest.PaperSpec
-import de.maxsp.mctest.Tags
-import de.maxsp.mctest.shouldBe
-import de.maxsp.mctest.quit
-import de.maxsp.mctest.shouldThrow
+import de.maxsp.assayer.PaperSpec
+import de.maxsp.assayer.Tags
+import de.maxsp.assayer.shouldBe
+import de.maxsp.assayer.quit
+import de.maxsp.assayer.shouldThrow
 
 /** Unit tests of one class, run against real Bukkit objects (a real player and its PDC). */
 class StatsServiceSpec : PaperSpec({

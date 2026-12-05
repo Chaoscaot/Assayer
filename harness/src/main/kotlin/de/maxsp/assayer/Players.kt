@@ -1,7 +1,7 @@
-package de.maxsp.mctest
+package de.maxsp.assayer
 
-import de.maxsp.mctest.internal.client.FakeClient
-import de.maxsp.mctest.internal.runtime.HarnessRuntime
+import de.maxsp.assayer.internal.client.FakeClient
+import de.maxsp.assayer.internal.runtime.HarnessRuntime
 import io.papermc.paper.adventure.PaperAdventure
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
@@ -229,7 +229,7 @@ suspend fun Player.clearReceived() {
 /** Disconnects the client and waits until the server has processed the quit. */
 suspend fun Player.quit() {
     client.disconnect()
-    while (isOnline) de.maxsp.mctest.internal.runtime.awaitTicks(runtime.plugin, 1)
+    while (isOnline) de.maxsp.assayer.internal.runtime.awaitTicks(runtime.plugin, 1)
 }
 
 // ---- helpers ----
@@ -244,7 +244,7 @@ internal suspend fun Player.awaitTeleportConfirmed() {
     var ticks = 0
     while (awaitingPosition.get(nms.connection) != null) {
         check(ticks++ < 100) { "$name never confirmed its teleport" }
-        de.maxsp.mctest.internal.runtime.awaitTicks(runtime.plugin, 1)
+        de.maxsp.assayer.internal.runtime.awaitTicks(runtime.plugin, 1)
     }
 }
 

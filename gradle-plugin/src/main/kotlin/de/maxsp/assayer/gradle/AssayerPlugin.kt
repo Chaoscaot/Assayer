@@ -1,4 +1,4 @@
-package de.maxsp.mctest.gradle
+package de.maxsp.assayer.gradle
 
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -13,11 +13,11 @@ import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.process.CommandLineArgumentProvider
 import java.util.Properties
 
-class McTestHarnessPlugin : Plugin<Project> {
+class AssayerPlugin : Plugin<Project> {
     override fun apply(project: Project) {
         project.pluginManager.apply(JavaPlugin::class.java)
         val build = BuildInfo.load()
-        val ext = project.extensions.create("mcTest", McTestExtension::class.java)
+        val ext = project.extensions.create("assayer", AssayerExtension::class.java)
         val toolchains = project.extensions.getByType(JavaToolchainService::class.java)
 
         ext.paperVersion.convention(build.paperVersion)
@@ -38,7 +38,7 @@ class McTestHarnessPlugin : Plugin<Project> {
         val apiVersion = ext.paperVersion.zip(ext.paperBuild) { v, b -> "$v.build.$b-stable" }
 
         // paper-api and everything it pulls in already exists inside the server.
-        val serverProvided: Configuration = project.configurations.create("mcTestServerProvided") { c ->
+        val serverProvided: Configuration = project.configurations.create("assayerServerProvided") { c ->
             c.isCanBeConsumed = false
             c.isCanBeResolved = true
             c.defaultDependencies { deps -> deps.add(project.dependencies.create("io.papermc.paper:paper-api:${apiVersion.get()}")) }
@@ -53,7 +53,7 @@ class McTestHarnessPlugin : Plugin<Project> {
             }
         }
 
-        val download = project.tasks.register("mcTestDownloadPaper", DownloadPaper::class.java) { t ->
+        val download = project.tasks.register("assayerDownloadPaper", DownloadPaper::class.java) { t ->
             t.group = "verification"
             t.description = "Downloads the Paper server used for tests"
             t.paperVersion.set(ext.paperVersion)
@@ -61,7 +61,7 @@ class McTestHarnessPlugin : Plugin<Project> {
             t.outputFile.set(
                 project.layout.file(
                     ext.paperVersion.zip(ext.paperBuild) { v, b ->
-                        project.gradle.gradleUserHomeDir.resolve("caches/mctestharness/paper/paper-$v-$b.jar")
+                        project.gradle.gradleUserHomeDir.resolve("caches/assayer/paper/paper-$v-$b.jar")
                     },
                 ),
             )
@@ -77,15 +77,15 @@ class McTestHarnessPlugin : Plugin<Project> {
             .minus(ext.providedByPlugin)
             .filter { f -> TEST_JVM_ONLY.none { f.name.startsWith(it) } }
 
-        val serverDir = project.layout.buildDirectory.dir("mctest/server")
-        val config = project.tasks.register("mcTestConfig", WriteHarnessConfig::class.java) { t ->
+        val serverDir = project.layout.buildDirectory.dir("assayer/server")
+        val config = project.tasks.register("assayerConfig", WriteHarnessConfig::class.java) { t ->
             t.group = "verification"
-            t.description = "Writes the settings the McTestHarness engine uses to start the test server"
+            t.description = "Writes the settings the Assayer engine uses to start the test server"
             t.java.set(ext.javaLauncher.map { it.executablePath.asFile.absolutePath })
             t.paperJar.set(download.flatMap { it.outputFile })
             t.serverDir.set(serverDir.map { it.asFile.absolutePath })
             t.bundlerRepoDir.set(
-                ext.paperVersion.map { project.gradle.gradleUserHomeDir.resolve("caches/mctestharness/bundler/$it").absolutePath },
+                ext.paperVersion.map { project.gradle.gradleUserHomeDir.resolve("caches/assayer/bundler/$it").absolutePath },
             )
             t.pluginJars.from(ext.pluginJar, ext.extraPlugins)
             t.serverClasspath.from(serverClasspath)
@@ -96,17 +96,17 @@ class McTestHarnessPlugin : Plugin<Project> {
             t.freshWorld.set(ext.freshWorld)
             t.showServerOutput.set(ext.showServerOutput)
             t.eula.set(ext.acceptEula)
-            t.outputFile.set(project.layout.buildDirectory.file("mctest/config.properties"))
+            t.outputFile.set(project.layout.buildDirectory.file("assayer/config.properties"))
         }
 
         project.tasks.withType(Test::class.java).configureEach { test ->
             test.useJUnitPlatform()
             test.javaLauncher.convention(ext.javaLauncher)
-            test.inputs.files(config.flatMap { it.outputFile }).withPropertyName("mcTestConfig")
-            test.inputs.files(serverClasspath).withPropertyName("mcTestServerClasspath")
-            test.inputs.files(ext.pluginJar, ext.extraPlugins).withPropertyName("mcTestPlugins")
+            test.inputs.files(config.flatMap { it.outputFile }).withPropertyName("assayerConfig")
+            test.inputs.files(serverClasspath).withPropertyName("assayerServerClasspath")
+            test.inputs.files(ext.pluginJar, ext.extraPlugins).withPropertyName("assayerPlugins")
             val configFile = config.flatMap { it.outputFile }
-            test.jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dmctest.config=${configFile.get().asFile.absolutePath}") })
+            test.jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dassayer.config=${configFile.get().asFile.absolutePath}") })
         }
     }
 
@@ -127,7 +127,7 @@ internal data class BuildInfo(
 
         fun load(): BuildInfo {
             val p = Properties()
-            McTestHarnessPlugin::class.java.getResourceAsStream("/mctestharness-build.properties")!!.use { p.load(it) }
+            AssayerPlugin::class.java.getResourceAsStream("/assayer-build.properties")!!.use { p.load(it) }
             return BuildInfo(p.getProperty("version"), p.getProperty("group"), p.getProperty("paperVersion"), p.getProperty("paperBuild").toInt())
         }
     }

@@ -1,8 +1,8 @@
 package de.maxsp.demo
 
-import de.maxsp.mctest.PaperSpec
-import de.maxsp.mctest.Tags
-import de.maxsp.mctest.shouldBeLessThan
+import de.maxsp.assayer.PaperSpec
+import de.maxsp.assayer.Tags
+import de.maxsp.assayer.shouldBeLessThan
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Performance budgets: micro-benchmarks on the main thread and server tick times under load. */

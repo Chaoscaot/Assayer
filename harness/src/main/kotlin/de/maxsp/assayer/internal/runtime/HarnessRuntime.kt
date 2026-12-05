@@ -1,6 +1,6 @@
-package de.maxsp.mctest.internal.runtime
+package de.maxsp.assayer.internal.runtime
 
-import de.maxsp.mctest.internal.client.FakeClient
+import de.maxsp.assayer.internal.client.FakeClient
 import kotlinx.coroutines.CoroutineDispatcher
 import net.minecraft.server.MinecraftServer
 import org.bukkit.Bukkit

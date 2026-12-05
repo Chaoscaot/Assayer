@@ -1,14 +1,14 @@
 package de.maxsp.demo
 
-import de.maxsp.mctest.JoinResult
-import de.maxsp.mctest.PaperSpec
-import de.maxsp.mctest.Tags
-import de.maxsp.mctest.messages
-import de.maxsp.mctest.plainText
-import de.maxsp.mctest.shouldBe
-import de.maxsp.mctest.shouldBeInstanceOf
-import de.maxsp.mctest.shouldContainItem
-import de.maxsp.mctest.shouldContainMessage
+import de.maxsp.assayer.JoinResult
+import de.maxsp.assayer.PaperSpec
+import de.maxsp.assayer.Tags
+import de.maxsp.assayer.messages
+import de.maxsp.assayer.plainText
+import de.maxsp.assayer.shouldBe
+import de.maxsp.assayer.shouldBeInstanceOf
+import de.maxsp.assayer.shouldContainItem
+import de.maxsp.assayer.shouldContainMessage
 import org.bukkit.Material
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent
 import org.bukkit.event.player.PlayerJoinEvent

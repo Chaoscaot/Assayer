@@ -5,5 +5,5 @@ dependencyResolutionManagement {
         maven("https://repo.papermc.io/repository/maven-public/")
     }
 }
-rootProject.name = "mctestharness"
+rootProject.name = "assayer"
 include("harness", "gradle-plugin")

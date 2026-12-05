@@ -1,12 +1,12 @@
-package de.maxsp.mctest.internal.runtime
+package de.maxsp.assayer.internal.runtime
 
-import de.maxsp.mctest.ContainerNode
-import de.maxsp.mctest.PaperSpec
-import de.maxsp.mctest.TestBlock
-import de.maxsp.mctest.TestContext
-import de.maxsp.mctest.TestNode
-import de.maxsp.mctest.internal.RemoteFailure
-import de.maxsp.mctest.internal.Wire
+import de.maxsp.assayer.ContainerNode
+import de.maxsp.assayer.PaperSpec
+import de.maxsp.assayer.TestBlock
+import de.maxsp.assayer.TestContext
+import de.maxsp.assayer.TestNode
+import de.maxsp.assayer.internal.RemoteFailure
+import de.maxsp.assayer.internal.Wire
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration

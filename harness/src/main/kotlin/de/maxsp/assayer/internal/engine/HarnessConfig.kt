@@ -1,11 +1,11 @@
-package de.maxsp.mctest.internal.engine
+package de.maxsp.assayer.internal.engine
 
 import java.io.File
 import java.util.Properties
 
 /**
- * Settings written by the Gradle plugin (`mcTestConfig` task) and passed to the test JVM through
- * the `mctest.config` system property.
+ * Settings written by the Gradle plugin (`assayerConfig` task) and passed to the test JVM through
+ * the `assayer.config` system property.
  */
 internal data class HarnessConfig(
     val java: File,
@@ -24,10 +24,10 @@ internal data class HarnessConfig(
 ) {
     companion object {
         fun load(): HarnessConfig {
-            val path = System.getProperty("mctest.config")
+            val path = System.getProperty("assayer.config")
                 ?: error(
-                    "mctest.config is not set. PaperSpecs run inside a Paper server started by the " +
-                        "McTestHarness Gradle plugin; run them with Gradle (e.g. ./gradlew test).",
+                    "assayer.config is not set. PaperSpecs run inside a Paper server started by the " +
+                        "Assayer Gradle plugin; run them with Gradle (e.g. ./gradlew test).",
                 )
             val p = Properties().apply { File(path).reader().use { load(it) } }
             fun files(key: String) = p.getProperty(key, "").split(File.pathSeparatorChar).filter { it.isNotBlank() }.map(::File)

@@ -1,4 +1,4 @@
-package de.maxsp.mctest.gradle
+package de.maxsp.assayer.gradle
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.RegularFileProperty
@@ -52,5 +52,5 @@ abstract class DownloadPaper : DefaultTask() {
         }
     }
 
-    private fun request(url: String) = HttpRequest.newBuilder(URI(url)).header("User-Agent", "McTestHarness-Gradle-Plugin").build()
+    private fun request(url: String) = HttpRequest.newBuilder(URI(url)).header("User-Agent", "Assayer-Gradle-Plugin").build()
 }

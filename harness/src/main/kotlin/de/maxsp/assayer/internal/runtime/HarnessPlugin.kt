@@ -1,4 +1,4 @@
-package de.maxsp.mctest.internal.runtime
+package de.maxsp.assayer.internal.runtime
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -18,9 +18,9 @@ class HarnessPlugin : JavaPlugin() {
     override fun onEnable() {
         val runtime = HarnessRuntime(this)
         HarnessRuntime.install(runtime)
-        val port = System.getProperty("mctest.port")?.toIntOrNull()
+        val port = System.getProperty("assayer.port")?.toIntOrNull()
         if (port == null) {
-            logger.warning("mctest.port is not set; the harness is idle. Start the server through the McTestHarness Gradle plugin.")
+            logger.warning("assayer.port is not set; the harness is idle. Start the server through the Assayer Gradle plugin.")
             return
         }
         val channel = RuntimeChannel(Socket(InetAddress.getLoopbackAddress(), port)).also { this.channel = it }

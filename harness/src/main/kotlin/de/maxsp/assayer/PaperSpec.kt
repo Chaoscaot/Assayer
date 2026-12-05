@@ -1,4 +1,4 @@
-package de.maxsp.mctest
+package de.maxsp.assayer
 
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -8,7 +8,7 @@ typealias TestBlock = suspend TestContext.() -> Unit
 
 /** Marks DSL receivers so nested scopes cannot accidentally call outer-scope builders. */
 @DslMarker
-annotation class McTestDsl
+annotation class AssayerDsl
 
 /**
  * Base class for test specs that run inside a real Paper server.
@@ -48,7 +48,7 @@ object Tags {
     const val SLOW = "slow"
 }
 
-@McTestDsl
+@AssayerDsl
 open class ContainerScope internal constructor(internal val node: ContainerNode) {
 
     /** Registers a test. [timeout] is wall-clock time, including any ticks the test waits for. */

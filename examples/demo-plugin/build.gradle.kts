@@ -1,6 +1,6 @@
 plugins {
     kotlin("jvm") version "2.4.20"
-    id("de.maxsp.mctestharness")
+    id("de.maxsp.assayer")
 }
 
 group = "de.maxsp.demo"
@@ -23,7 +23,7 @@ tasks.jar {
     exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/versions/**/module-info.class", "module-info.class")
 }
 
-mcTest {
+assayer {
     acceptEula = true // https://aka.ms/MinecraftEULA
     showServerOutput = providers.gradleProperty("serverOutput").map { it.toBoolean() }.orElse(false)
 }

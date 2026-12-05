@@ -1,4 +1,4 @@
-package de.maxsp.mctest.internal
+package de.maxsp.assayer.internal
 
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -50,7 +50,7 @@ internal data class RemoteFailure(
 
         /** Reads expected/actual from our own assertion error or from opentest4j's, without linking to it. */
         private fun expectedActual(t: Throwable): Pair<String?, String?> {
-            if (t is de.maxsp.mctest.HarnessAssertionError) return t.expected to t.actual
+            if (t is de.maxsp.assayer.HarnessAssertionError) return t.expected to t.actual
             return runCatching {
                 val m = t.javaClass.getMethod("isExpectedDefined")
                 if (m.invoke(t) != true) return null to null

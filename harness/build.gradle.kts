@@ -1,5 +1,5 @@
 plugins {
-    id("mctest.kotlin")
+    id("assayer.kotlin")
     `java-library`
     `maven-publish`
 }

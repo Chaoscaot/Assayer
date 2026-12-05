@@ -1,4 +1,4 @@
-package de.maxsp.mctest.gradle
+package de.maxsp.assayer.gradle
 
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFileProperty
@@ -9,14 +9,14 @@ import org.gradle.jvm.toolchain.JavaLauncher
 
 /**
  * ```kotlin
- * mcTest {
+ * assayer {
  *     acceptEula = true
  *     serverProperties.put("difficulty", "hard")
  *     extraPlugins.from(file("libs/LuckPerms.jar"))
  * }
  * ```
  */
-abstract class McTestExtension {
+abstract class AssayerExtension {
     /** Minecraft/Paper version. Defaults to the version this harness release was built for. */
     abstract val paperVersion: Property<String>
 

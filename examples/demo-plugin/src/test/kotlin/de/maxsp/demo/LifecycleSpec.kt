@@ -1,12 +1,12 @@
 package de.maxsp.demo
 
-import de.maxsp.mctest.PaperSpec
-import de.maxsp.mctest.Tags
-import de.maxsp.mctest.messages
-import de.maxsp.mctest.shouldBe
-import de.maxsp.mctest.shouldBeTrue
-import de.maxsp.mctest.shouldContainMessage
-import de.maxsp.mctest.shouldHaveSize
+import de.maxsp.assayer.PaperSpec
+import de.maxsp.assayer.Tags
+import de.maxsp.assayer.messages
+import de.maxsp.assayer.shouldBe
+import de.maxsp.assayer.shouldBeTrue
+import de.maxsp.assayer.shouldContainMessage
+import de.maxsp.assayer.shouldHaveSize
 import org.bukkit.event.player.PlayerJoinEvent
 
 /** Plugin lifecycle and failure behaviour. */

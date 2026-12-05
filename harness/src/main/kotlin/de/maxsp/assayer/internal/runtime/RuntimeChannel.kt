@@ -1,11 +1,11 @@
-package de.maxsp.mctest.internal.runtime
+package de.maxsp.assayer.internal.runtime
 
-import de.maxsp.mctest.internal.RemoteFailure
-import de.maxsp.mctest.internal.Wire
-import de.maxsp.mctest.internal.readPath
-import de.maxsp.mctest.internal.writeFailure
-import de.maxsp.mctest.internal.writeLongString
-import de.maxsp.mctest.internal.writePath
+import de.maxsp.assayer.internal.RemoteFailure
+import de.maxsp.assayer.internal.Wire
+import de.maxsp.assayer.internal.readPath
+import de.maxsp.assayer.internal.writeFailure
+import de.maxsp.assayer.internal.writeLongString
+import de.maxsp.assayer.internal.writePath
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream

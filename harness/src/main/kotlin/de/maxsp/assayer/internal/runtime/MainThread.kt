@@ -1,4 +1,4 @@
-package de.maxsp.mctest.internal.runtime
+package de.maxsp.assayer.internal.runtime
 
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher

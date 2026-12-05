@@ -1,4 +1,4 @@
-package de.maxsp.mctest.internal.runtime
+package de.maxsp.assayer.internal.runtime
 
 import org.apache.logging.log4j.Level
 import org.apache.logging.log4j.LogManager
@@ -13,7 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * listener or an exception in a scheduled task. Bukkit swallows these, so without this a broken
  * listener would let the test pass.
  */
-internal class ServerErrorCapture : AbstractAppender("McTestErrorCapture", null, null, true, Property.EMPTY_ARRAY) {
+internal class ServerErrorCapture : AbstractAppender("AssayerErrorCapture", null, null, true, Property.EMPTY_ARRAY) {
     private val errors = CopyOnWriteArrayList<Pair<String, Throwable>>()
 
     @Volatile var active = false

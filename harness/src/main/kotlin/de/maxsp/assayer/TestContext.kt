@@ -1,9 +1,9 @@
-package de.maxsp.mctest
+package de.maxsp.assayer
 
 import com.destroystokyo.paper.event.server.ServerTickEndEvent
-import de.maxsp.mctest.internal.client.FakeClient
-import de.maxsp.mctest.internal.client.KickedException
-import de.maxsp.mctest.internal.runtime.HarnessRuntime
+import de.maxsp.assayer.internal.client.FakeClient
+import de.maxsp.assayer.internal.client.KickedException
+import de.maxsp.assayer.internal.runtime.HarnessRuntime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +37,7 @@ import kotlin.time.TimeSource
  * Receiver of every test body and hook. Runs on the server main thread. Anything created through
  * it (players, entities, listeners, recorders) is cleaned up when the test ends.
  */
-@McTestDsl
+@AssayerDsl
 class TestContext internal constructor(
     /** Full display path of the running test, e.g. `ShopSpec > /shop > opens the GUI`. */
     val testPath: String,
@@ -145,7 +145,7 @@ class TestContext internal constructor(
     // ---- time ----
 
     /** Suspends while the server runs [ticks] ticks. */
-    suspend fun awaitTicks(ticks: Int) = de.maxsp.mctest.internal.runtime.awaitTicks(runtime.plugin, ticks.toLong())
+    suspend fun awaitTicks(ticks: Int) = de.maxsp.assayer.internal.runtime.awaitTicks(runtime.plugin, ticks.toLong())
 
     suspend fun nextTick() = awaitTicks(1)
 

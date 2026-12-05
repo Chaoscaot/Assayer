@@ -1,16 +1,16 @@
 package de.maxsp.demo
 
-import de.maxsp.mctest.PaperSpec
-import de.maxsp.mctest.Tags
-import de.maxsp.mctest.command
-import de.maxsp.mctest.lastMessage
-import de.maxsp.mctest.messages
-import de.maxsp.mctest.shouldBe
-import de.maxsp.mctest.shouldContain
-import de.maxsp.mctest.shouldContainMessage
-import de.maxsp.mctest.shouldContainText
-import de.maxsp.mctest.shouldHaveText
-import de.maxsp.mctest.shouldNotContainMessage
+import de.maxsp.assayer.PaperSpec
+import de.maxsp.assayer.Tags
+import de.maxsp.assayer.command
+import de.maxsp.assayer.lastMessage
+import de.maxsp.assayer.messages
+import de.maxsp.assayer.shouldBe
+import de.maxsp.assayer.shouldContain
+import de.maxsp.assayer.shouldContainMessage
+import de.maxsp.assayer.shouldContainText
+import de.maxsp.assayer.shouldHaveText
+import de.maxsp.assayer.shouldNotContainMessage
 import org.bukkit.event.player.PlayerCommandPreprocessEvent
 
 /** Integration tests: commands registered through Brigadier, run by console and players. */

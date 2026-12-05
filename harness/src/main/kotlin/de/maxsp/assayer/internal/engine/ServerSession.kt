@@ -1,11 +1,11 @@
-package de.maxsp.mctest.internal.engine
+package de.maxsp.assayer.internal.engine
 
-import de.maxsp.mctest.internal.RemoteFailure
-import de.maxsp.mctest.internal.Wire
-import de.maxsp.mctest.internal.readFailure
-import de.maxsp.mctest.internal.readLongString
-import de.maxsp.mctest.internal.readPath
-import de.maxsp.mctest.internal.writePath
+import de.maxsp.assayer.internal.RemoteFailure
+import de.maxsp.assayer.internal.Wire
+import de.maxsp.assayer.internal.readFailure
+import de.maxsp.assayer.internal.readLongString
+import de.maxsp.assayer.internal.readPath
+import de.maxsp.assayer.internal.writePath
 import org.junit.platform.engine.EngineExecutionListener
 import org.junit.platform.engine.TestDescriptor
 import org.junit.platform.engine.TestExecutionResult
@@ -33,7 +33,7 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
     private var process: Process? = null
     private val logTail = ArrayDeque<String>()
     @Volatile private var startedAt: Long = 0
-    private val logFile = File(config.serverDir, "logs/mctest-server.log")
+    private val logFile = File(config.serverDir, "logs/assayer-server.log")
 
     fun run(specs: List<SpecDescriptor>, listener: EngineExecutionListener) {
         prepareServerDirectory()
@@ -51,7 +51,7 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
     private fun prepareServerDirectory() {
         check(config.eulaAccepted) {
             "Running a Minecraft server requires accepting the Minecraft EULA (https://aka.ms/MinecraftEULA). " +
-                "Set `mcTest { acceptEula = true }` in your build script to confirm you accept it."
+                "Set `assayer { acceptEula = true }` in your build script to confirm you accept it."
         }
         val dir = config.serverDir.apply { mkdirs() }
         File(dir, "eula.txt").writeText("eula=true\n")
@@ -72,7 +72,7 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
             "allow-nether" to "false",
             "server-ip" to "127.0.0.1",
             "server-port" to freePort().toString(),
-            "motd" to "McTestHarness",
+            "motd" to "Assayer",
         )
         properties.putAll(config.serverProperties)
         File(dir, "server.properties").writeText(properties.entries.joinToString("\n", postfix = "\n") { "${it.key}=${it.value}" })
@@ -94,7 +94,7 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
             jar.copyTo(File(plugins, jar.name), overwrite = true)
             pluginName(jar)
         }
-        writeHarnessPlugin(File(plugins, "mctestharness-runtime.jar"), pluginNames)
+        writeHarnessPlugin(File(plugins, "assayer-runtime.jar"), pluginNames)
     }
 
     private fun pluginName(jar: File): String = JarFile(jar).use { jf ->
@@ -113,9 +113,9 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
      */
     private fun writeHarnessPlugin(target: File, dependsOn: List<String>) {
         val yml = buildString {
-            appendLine("name: McTestHarness")
+            appendLine("name: Assayer")
             appendLine("version: '1'")
-            appendLine("main: de.maxsp.mctest.internal.runtime.HarnessPlugin")
+            appendLine("main: de.maxsp.assayer.internal.runtime.HarnessPlugin")
             appendLine("api-version: '${apiVersion()}'")
             if (dependsOn.isNotEmpty()) {
                 appendLine("dependencies:")
@@ -186,7 +186,7 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
         val command = buildList {
             add(config.java.absolutePath)
             addAll(config.jvmArgs)
-            add("-Dmctest.port=$port")
+            add("-Dassayer.port=$port")
             config.bundlerRepoDir?.let { add("-DbundlerRepoDir=${it.absolutePath}") }
             add("-Dpaper.disableStartupVersionCheck=true")
             add("-Dnet.kyori.ansi.colorLevel=none")
@@ -202,7 +202,7 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
             .redirectErrorStream(true)
             .start()
         process = p
-        Thread({ pumpOutput(p) }, "mctest-server-output").apply { isDaemon = true }.start()
+        Thread({ pumpOutput(p) }, "assayer-server-output").apply { isDaemon = true }.start()
     }
 
     private fun pumpOutput(p: Process) {

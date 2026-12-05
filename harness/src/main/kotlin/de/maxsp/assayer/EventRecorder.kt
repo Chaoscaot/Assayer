@@ -1,4 +1,4 @@
-package de.maxsp.mctest
+package de.maxsp.assayer
 
 import org.bukkit.Bukkit
 import org.bukkit.event.Event

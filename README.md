@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# McTestHarness
+# Assayer
 
 A Gradle plugin and Kotlin DSL for testing Paper plugins. Tests run inside a real Paper server
 that the plugin starts for you, and players are headless clients that log in over the real
@@ -44,12 +44,12 @@ So the harness spawns a server. Startup is kept short with a flat world, no neth
 // build.gradle.kts of your plugin
 plugins {
     kotlin("jvm") version "2.4.20"
-    id("de.maxsp.mctestharness")
+    id("de.maxsp.assayer")
 }
 
 kotlin { jvmToolchain(25) }
 
-mcTest {
+assayer {
     acceptEula = true // you accept https://aka.ms/MinecraftEULA
 }
 ```
@@ -65,9 +65,9 @@ Until there is a published release, include this repository as a composite build
 ```
 Gradle test JVM                                Paper server process
 ───────────────                                ────────────────────
-McTestEngine (JUnit Platform)                  plugins/
+AssayerEngine (JUnit Platform)                  plugins/
   1. discovers PaperSpec classes                 YourPlugin.jar
-  2. writes server.properties, eula,             mctestharness-runtime.jar  (generated)
+  2. writes server.properties, eula,             assayer-runtime.jar  (generated)
      copies plugins, builds the                    = test classes + harness + test libraries
      harness plugin jar                             depends on YourPlugin with join-classpath
   3. starts java -jar paper.jar      ────────►
@@ -226,7 +226,7 @@ tasks.register<Test>("e2eTest") {
 ## Configuration
 
 ```kotlin
-mcTest {
+assayer {
     acceptEula = true
     paperVersion = "26.3"                    // defaults to the version the harness was built for
     paperBuild = 273
@@ -235,13 +235,13 @@ mcTest {
     serverProperties.put("difficulty", "hard")
     jvmArgs = listOf("-Xmx3G")
     freshWorld = true                        // delete the world before each run
-    showServerOutput = false                 // the log is always in build/mctest/server/logs
+    showServerOutput = false                 // the log is always in build/assayer/server/logs
     providedByPlugin.from(configurations.named("pluginLibraries"))
 }
 ```
 
-The server lives in `build/mctest/server`. Paper's patched jar and libraries are cached in
-`~/.gradle/caches/mctestharness`, so only the first run downloads anything.
+The server lives in `build/assayer/server`. Paper's patched jar and libraries are cached in
+`~/.gradle/caches/assayer`, so only the first run downloads anything.
 
 ## Limitations
 
@@ -266,7 +266,7 @@ The server lives in `build/mctest/server`. Paper's patched jar and libraries are
 | Path | Contents |
 |------|----------|
 | `harness/` | DSL, assertions, JUnit engine, in-server runner, fake client |
-| `gradle-plugin/` | `de.maxsp.mctestharness` Gradle plugin |
+| `gradle-plugin/` | `de.maxsp.assayer` Gradle plugin |
 | `build-logic/` | patches the Paper server jar (from Mojang's jar plus Paper's bsdiff patch) so the harness compiles against server internals |
 | `examples/demo-plugin/` | a Kotlin Paper plugin with 46 tests of every kind above |
 

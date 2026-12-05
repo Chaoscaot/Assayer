@@ -1,4 +1,4 @@
-package de.maxsp.mctest.internal.client
+package de.maxsp.assayer.internal.client
 
 import io.papermc.paper.adventure.PaperAdventure
 import net.minecraft.network.Connection
