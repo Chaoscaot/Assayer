@@ -51,6 +51,7 @@ internal fun descriptorLibraries(jar: File): List<String> {
         jf.getInputStream(entry).bufferedReader().readText()
     }
     val map = runCatching { Yaml(SafeConstructor(LoaderOptions())).load<Any?>(text) as? Map<*, *> }.getOrNull() ?: return emptyList()
-    if (map["paper-skip-libraries"] == true) return emptyList()
+    // Paper compares the string form, so a quoted "true" counts too.
+    if (map["paper-skip-libraries"]?.toString().equals("true", ignoreCase = true)) return emptyList()
     return (map["libraries"] as? List<*>).orEmpty().map { it.toString() }
 }

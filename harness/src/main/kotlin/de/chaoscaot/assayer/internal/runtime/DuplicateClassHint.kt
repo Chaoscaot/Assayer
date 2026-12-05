@@ -18,7 +18,7 @@ internal object DuplicateClassHint {
             "$name exists in two classloaders. If the tests and the plugin each have their own copy of its " +
                 "library, add the library to assayer { providedByPlugin.from(...) }. Tests share the plugin's copy " +
                 "automatically only for libraries on its runtimeClasspath or in its plugin.yml `libraries:`; a " +
-                "PluginLoader's libraries need providedByPlugin.",
+                "PluginLoader's libraries, and other installed plugins' `libraries:`, need providedByPlugin.",
             failure,
         )
     }
