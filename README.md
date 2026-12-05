@@ -148,6 +148,12 @@ eventually { player.actionBars().last() shouldHaveText "Go!" }
 awaitCondition { !player.isOnline }
 ```
 
+Commands that don't use Brigadier work the same way: `plugin.yml` commands with a
+`CommandExecutor`/`TabCompleter`, and `Command` objects registered on the CommandMap by older
+command frameworks. Paper routes them through the same dispatcher, so `console(...)`,
+`player.command(...)` and `player.tabComplete(...)` test them like any other command. See
+[`LegacyCommandSpec`](examples/demo-plugin/src/test/kotlin/de/maxsp/demo/LegacyCommandSpec.kt).
+
 ### End-to-end tests
 
 Players driven through client packets.
@@ -157,6 +163,7 @@ Players driven through client packets.
 | `player(name) { op = true; gameMode = CREATIVE; location = origin; permission("x") }` | joins and waits until loaded |
 | `join(name)` | returns `Joined` or `Denied(reason)`, for testing login rules |
 | `player.command("heal")` | types `/heal` |
+| `player.tabComplete("warp ar")` | presses Tab after `/warp ar`, returns the suggestions (empty if none) |
 | `player.chat("hi")` | Bukkit's own chat pipeline |
 | `player.rightClick(block, face)` / `rightClickAir()` / `leftClick(block)` | use item on block, use item, start digging |
 | `player.interact(entity)` / `attack(entity)` | right-click and hit entities |

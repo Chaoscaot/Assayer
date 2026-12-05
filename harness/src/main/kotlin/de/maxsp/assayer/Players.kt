@@ -1,5 +1,7 @@
 package de.maxsp.assayer
 
+import com.destroystokyo.paper.event.brigadier.AsyncPlayerSendSuggestionsEvent
+import com.destroystokyo.paper.event.server.AsyncTabCompleteEvent
 import de.maxsp.assayer.internal.client.FakeClient
 import de.maxsp.assayer.internal.runtime.HarnessRuntime
 import io.papermc.paper.adventure.PaperAdventure
@@ -17,7 +19,9 @@ import net.minecraft.network.protocol.game.ClientboundSoundPacket
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket
 import net.minecraft.network.protocol.game.ServerGamePacketListener
 import net.minecraft.network.protocol.game.ServerboundAttackPacket
+import net.minecraft.network.protocol.game.ClientboundCommandSuggestionsPacket
 import net.minecraft.network.protocol.game.ServerboundChatCommandPacket
+import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket
 import net.minecraft.network.protocol.game.ServerboundInteractPacket
@@ -38,8 +42,14 @@ import org.bukkit.craftbukkit.block.CraftBlock
 import org.bukkit.craftbukkit.entity.CraftPlayer
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
+import org.bukkit.event.EventPriority
+import org.bukkit.event.HandlerList
+import org.bukkit.event.Listener
 import org.bukkit.inventory.EquipmentSlot
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 /*
  * Client-side actions and received-packet assertions for players created with `player()`.
@@ -54,6 +64,8 @@ private val runtime get() = HarnessRuntime.current
 private val Player.client: FakeClient get() = runtime.clientOf(this)
 private val Player.nms get() = (this as CraftPlayer).handle
 private val sequence = AtomicInteger(1)
+private val suggestionIds = AtomicInteger()
+private val tabCompleting = java.util.concurrent.ConcurrentHashMap.newKeySet<java.util.UUID>()
 
 /** Handles a serverbound packet as if this player's client had sent it. */
 fun Player.receivePacket(packet: Packet<ServerGamePacketListener>) {
@@ -66,8 +78,63 @@ val Player.isTestPlayer: Boolean get() = runtime.isFake(this)
 
 // ---- chat & commands ----
 
-/** Types `/command` in chat. Fires PlayerCommandPreprocessEvent and runs Brigadier like a real client. */
+/**
+ * Types `/command` in chat. Fires PlayerCommandPreprocessEvent and dispatches like a real client.
+ * Works the same for Brigadier commands and for legacy Bukkit commands (`plugin.yml` commands,
+ * `CommandExecutor`, or `Command` objects registered on the CommandMap), since Paper routes both
+ * through its dispatcher.
+ */
 fun Player.command(command: String) = receivePacket(ServerboundChatCommandPacket(command.removePrefix("/")))
+
+/**
+ * Presses Tab after typing `/[input]` and returns the suggestions the client receives, or an
+ * empty list if the server sends none. Covers Brigadier suggestions, legacy `TabCompleter` and
+ * `Command.tabComplete`, and `AsyncTabCompleteEvent`/`TabCompleteEvent` listeners.
+ *
+ * Throws if another call for the same player is still waiting, because Paper drops the older
+ * request.
+ */
+suspend fun Player.tabComplete(input: String): List<String> {
+    check(tabCompleting.add(uniqueId)) { "$name is already waiting for tab completion" }
+    val watcher = object : Listener {}
+    try {
+        return requestTabCompletion(input, watcher)
+    } finally {
+        HandlerList.unregisterAll(watcher)
+        tabCompleting.remove(uniqueId)
+    }
+}
+
+private suspend fun Player.requestTabCompletion(input: String, watcher: Listener): List<String> {
+    val buffer = "/" + input.removePrefix("/")
+    val id = suggestionIds.incrementAndGet()
+    // Paper answers asynchronously and sends nothing when there is nothing to suggest, so watch
+    // the two events every request ends in to learn whether a reply packet is coming.
+    val willReply = CompletableDeferred<Boolean>()
+    val pluginManager = org.bukkit.Bukkit.getPluginManager()
+    pluginManager.registerEvent(AsyncTabCompleteEvent::class.java, watcher, EventPriority.MONITOR, { _, e ->
+        e as AsyncTabCompleteEvent
+        // Cancelled: nothing is sent. Handled: Paper sends the completions itself, if any.
+        if (e.sender === this && e.buffer == buffer && (e.isCancelled || (e.isHandled && e.completions().isEmpty()))) {
+            willReply.complete(false)
+        }
+    }, runtime.plugin, false)
+    pluginManager.registerEvent(AsyncPlayerSendSuggestionsEvent::class.java, watcher, EventPriority.MONITOR, { _, e ->
+        e as AsyncPlayerSendSuggestionsEvent
+        if (e.player === this && e.buffer == buffer) willReply.complete(!e.isCancelled && !e.suggestions.isEmpty)
+    }, runtime.plugin, false)
+    receivePacket(ServerboundCommandSuggestionPacket(id, buffer))
+    return withTimeoutOrNull(10.seconds) { if (willReply.await()) awaitSuggestions(id) else emptyList() }
+        ?: error("$name got no tab-completion answer for $buffer within 10s (tab completion disabled or throttled?)")
+}
+
+private suspend fun Player.awaitSuggestions(id: Int): List<String> {
+    while (true) {
+        packets<ClientboundCommandSuggestionsPacket>().firstOrNull { it.id() == id }
+            ?.let { reply -> return reply.suggestions().map { it.text() } }
+        de.maxsp.assayer.internal.runtime.awaitTicks(runtime.plugin, 1)
+    }
+}
 
 // Sending chat: use Bukkit's Player.chat(String), which runs the full chat pipeline.
 

@@ -15,6 +15,7 @@ class DemoPlugin : JavaPlugin() {
         server.pluginManager.registerEvents(MenuListener(), this)
         server.pluginManager.registerEvents(MiningListener(this), this)
         server.pluginManager.registerEvents(ShopkeeperListener(), this)
+        server.commandMap.register("demo", WarpCommand())
 
         lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
             val commands = event.registrar()
