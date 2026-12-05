@@ -259,7 +259,7 @@ plugin, with the `assayerPlugin` configuration:
 dependencies {
     compileOnly(project(":shared"))      // the shared plugin provides these classes on the server
     testImplementation(project(":shared"))
-    assayerPlugin(project(":shared"))     // builds its jar and installs it on the test server
+    assayerPlugin(project(":shared"))    // builds its jar and installs it on the test server
 }
 ```
 
