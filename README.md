@@ -20,6 +20,9 @@ class ShopSpec : PaperSpec({
 
 Built for Paper 26.3 (build 273), Java 25 and Gradle 9.
 
+Coding agents: start with [`skills/assayer/SKILL.md`](skills/assayer/SKILL.md). It is a skill you
+can copy into a plugin repository's `.claude/skills/` or `.agents/skills/` folder.
+
 ## Why a real server and not MockBukkit
 
 I compared the two approaches before writing any code.
