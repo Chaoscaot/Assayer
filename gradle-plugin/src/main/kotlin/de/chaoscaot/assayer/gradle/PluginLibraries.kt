@@ -5,7 +5,9 @@ import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.constructor.AbstractConstruct
 import org.yaml.snakeyaml.constructor.SafeConstructor
+import org.yaml.snakeyaml.nodes.Node
 import java.io.File
 import java.util.jar.JarFile
 
@@ -45,13 +47,22 @@ internal fun pluginLibraryComponents(pluginJar: File, root: ResolvedComponentRes
  */
 internal fun descriptorLibraries(jar: File): List<String> {
     if (!jar.isFile) return emptyList()
-    val text = JarFile(jar).use { jf ->
+    val map = JarFile(jar).use { jf ->
         if (jf.getEntry("paper-plugin.yml") != null) return emptyList()
         val entry = jf.getEntry("plugin.yml") ?: return emptyList()
-        jf.getInputStream(entry).bufferedReader().readText()
-    }
-    val map = runCatching { Yaml(SafeConstructor(LoaderOptions())).load<Any?>(text) as? Map<*, *> }.getOrNull() ?: return emptyList()
+        // From the stream, so SnakeYAML detects the encoding like it does for Paper.
+        runCatching { jf.getInputStream(entry).use { Yaml(DescriptorConstructor()).load<Any?>(it) } as? Map<*, *> }.getOrNull()
+    } ?: return emptyList()
     // Paper compares the string form, so a quoted "true" counts too.
     if (map["paper-skip-libraries"]?.toString().equals("true", ignoreCase = true)) return emptyList()
     return (map["libraries"] as? List<*>).orEmpty().map { it.toString() }
+}
+
+/** Safe construction that, like Paper, accepts the legacy `!@UTF8` style awareness tags. */
+private class DescriptorConstructor : SafeConstructor(LoaderOptions()) {
+    init {
+        yamlMultiConstructors["!@"] = object : AbstractConstruct() {
+            override fun construct(node: Node): Any? = null
+        }
+    }
 }
