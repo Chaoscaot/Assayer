@@ -20,6 +20,9 @@ class ShopSpec : PaperSpec({
 
 Built for Paper 26.3 (build 273), Java 25 and Gradle 9.
 
+Coding agents: start with [`skills/assayer/SKILL.md`](skills/assayer/SKILL.md). It is a skill you
+can copy into a plugin repository's `.claude/skills/` or `.agents/skills/` folder.
+
 ## Why a real server and not MockBukkit
 
 I compared the two approaches before writing any code.
@@ -192,9 +195,9 @@ connection and suspends until the client has seen it.
 
 ### Lifecycle and failure tests
 
-Config reloads, failure handling and hooks. If a listener or scheduled task throws while a test
-runs, Bukkit only logs it. The harness watches the server log and fails the test with that
-exception. Call `allowServerErrors()` in tests that provoke errors on purpose.
+Config reloads, failure handling and hooks. If a listener throws while a test runs, Bukkit only
+logs it. The harness watches the server log and fails the test with that exception. Exceptions
+in scheduled tasks are logged as warnings and do not fail the test, so assert the task's effect. Call `allowServerErrors()` in tests that provoke errors on purpose.
 
 ### Performance tests
 
@@ -237,7 +240,7 @@ assayer {
     acceptEula = true
     paperVersion = "26.3"                    // defaults to the version the harness was built for
     paperBuild = 273
-    pluginJar = tasks.shadowJar.flatMap { it.archiveFile }  // automatic if Shadow is applied
+    pluginJar = tasks.shadowJar.flatMap { it.archiveFile }  // automatic with the com.gradleup.shadow plugin
     extraPlugins.from(file("libs/LuckPerms.jar"))
     serverProperties.put("difficulty", "hard")
     jvmArgs = listOf("-Xmx3G")
