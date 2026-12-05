@@ -47,7 +47,7 @@ So the harness spawns a server. Startup is kept short with a flat world, no neth
 // build.gradle.kts of your plugin
 plugins {
     kotlin("jvm") version "2.4.20"
-    id("de.maxsp.assayer")
+    id("de.chaoscaot.assayer") version "0.1.0"
 }
 
 kotlin { jvmToolchain(25) }
@@ -60,7 +60,8 @@ assayer {
 Put specs in `src/test/kotlin` and run `./gradlew test`. The plugin adds the harness, `paper-api`
 and the JUnit launcher to the test classpath, downloads Paper and builds your plugin jar.
 
-Until there is a published release, include this repository as a composite build like
+Releases are on the Gradle Plugin Portal and Maven Central (`de.chaoscaot.assayer:harness`).
+To build against a local checkout instead, include this repository as a composite build like
 [`examples/demo-plugin/settings.gradle.kts`](examples/demo-plugin/settings.gradle.kts) does.
 
 ## How it works
@@ -116,13 +117,13 @@ Test bodies are suspending functions on the server main thread. Waiting with `aw
 the server keep ticking. Every test gets a fresh `TestContext`, and it removes the players,
 entities, listeners and blocks the test created when the test ends.
 
-Each kind of test below has a working example in [`examples/demo-plugin`](examples/demo-plugin/src/test/kotlin/de/maxsp/demo).
+Each kind of test below has a working example in [`examples/demo-plugin`](examples/demo-plugin/src/test/kotlin/de/chaoscaot/demo).
 
 ### Plain JVM unit tests
 
 Logic that doesn't touch Bukkit doesn't need a server. Write a normal JUnit Jupiter test in the
 same source set; Gradle runs it alongside the specs.
-See [`PriceCalculatorTest`](examples/demo-plugin/src/test/kotlin/de/maxsp/demo/PriceCalculatorTest.kt).
+See [`PriceCalculatorTest`](examples/demo-plugin/src/test/kotlin/de/chaoscaot/demo/PriceCalculatorTest.kt).
 
 ### In-server unit tests
 
@@ -155,7 +156,7 @@ Commands that don't use Brigadier work the same way: `plugin.yml` commands with 
 `CommandExecutor`/`TabCompleter`, and `Command` objects registered on the CommandMap by older
 command frameworks. Paper routes them through the same dispatcher, so `console(...)`,
 `player.command(...)` and `player.tabComplete(...)` test them like any other command. See
-[`LegacyCommandSpec`](examples/demo-plugin/src/test/kotlin/de/maxsp/demo/LegacyCommandSpec.kt).
+[`LegacyCommandSpec`](examples/demo-plugin/src/test/kotlin/de/chaoscaot/demo/LegacyCommandSpec.kt).
 
 ### End-to-end tests
 
@@ -233,7 +234,7 @@ tasks.register<Test>("e2eTest") {
 }
 ```
 
-`./gradlew test --tests 'de.maxsp.demo.MenuSpec'` runs a single spec. Pass
+`./gradlew test --tests 'de.chaoscaot.demo.MenuSpec'` runs a single spec. Pass
 `-PserverOutput=true` in the demo to see the server console.
 
 ## Configuration
@@ -355,10 +356,25 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
 | Path | Contents |
 |------|----------|
 | `harness/` | DSL, assertions, JUnit engine, in-server runner, fake client |
-| `gradle-plugin/` | `de.maxsp.assayer` Gradle plugin |
+| `gradle-plugin/` | `de.chaoscaot.assayer` Gradle plugin |
 | `build-logic/` | patches the Paper server jar (from Mojang's jar plus Paper's bsdiff patch) so the harness compiles against server internals |
 | `examples/demo-plugin/` | a Kotlin Paper plugin with 65 tests of every kind above |
 | `examples/monorepo/` | a plugin and the shared library plugin it depends on, built in one Gradle build |
 
 Build with `./gradlew build`; run the demo suite with `cd examples/demo-plugin && ./gradlew test`
 and the multi-project example with `cd examples/monorepo && ./gradlew test`.
+
+## Releasing
+
+Publishing a GitHub release tagged `v<x.y.z>` runs [`release.yml`](.github/workflows/release.yml),
+which publishes version `x.y.z` to Maven Central and the Gradle Plugin Portal. Bump the
+`-SNAPSHOT` version in `gradle.properties` afterwards.
+
+The workflow needs these repository secrets: `MAVEN_CENTRAL_USERNAME` and
+`MAVEN_CENTRAL_PASSWORD` (a Central Portal user token), `SIGNING_KEY` (an ASCII-armored GPG
+secret key), `SIGNING_KEY_PASSWORD`, and `GRADLE_PUBLISH_KEY` and `GRADLE_PUBLISH_SECRET` from the
+Gradle Plugin Portal.
+
+## License
+
+[GPL-3.0-only](LICENSE)

@@ -1,4 +1,4 @@
 name: DemoPlugin
 version: '1.0.0'
-main: de.maxsp.demo.DemoPlugin
+main: de.chaoscaot.demo.DemoPlugin
 api-version: '26.3'

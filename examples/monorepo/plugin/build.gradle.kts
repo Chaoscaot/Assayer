@@ -1,6 +1,6 @@
 plugins {
     kotlin("jvm") version "2.4.20"
-    id("de.maxsp.assayer")
+    id("de.chaoscaot.assayer")
 }
 
 dependencies {

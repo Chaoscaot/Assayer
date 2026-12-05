@@ -3,17 +3,19 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     id("assayer.kotlin")
-    `java-gradle-plugin`
-    `maven-publish`
+    id("assayer.publish-gradle-plugin")
 }
 
 gradlePlugin {
+    website = "https://github.com/Chaoscaot/Assayer"
+    vcsUrl = "https://github.com/Chaoscaot/Assayer.git"
     plugins {
         create("assayer") {
-            id = "de.maxsp.assayer"
-            implementationClass = "de.maxsp.assayer.gradle.AssayerPlugin"
+            id = "de.chaoscaot.assayer"
+            implementationClass = "de.chaoscaot.assayer.gradle.AssayerPlugin"
             displayName = "Assayer"
             description = "Runs Kotlin DSL tests for Paper plugins inside a real Paper server"
+            tags = listOf("minecraft", "paper", "testing", "junit", "kotlin")
         }
     }
 }

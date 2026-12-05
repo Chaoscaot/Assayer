@@ -1,6 +1,6 @@
 name: Shop
 version: '1.0.0'
-main: de.maxsp.shop.ShopPlugin
+main: de.chaoscaot.shop.ShopPlugin
 api-version: '26.3'
 dependencies:
   server:

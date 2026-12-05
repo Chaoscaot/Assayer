@@ -1,7 +1,7 @@
 # Assayer DSL reference
 
-Everything below is in package `de.maxsp.assayer`; `import de.maxsp.assayer.*` brings it in.
-Source of truth: `../assayer/harness/src/main/kotlin/de/maxsp/assayer/` (`PaperSpec.kt`,
+Everything below is in package `de.chaoscaot.assayer`; `import de.chaoscaot.assayer.*` brings it in.
+Source of truth: [`harness/src/main/kotlin/de/chaoscaot/assayer/`](https://github.com/Chaoscaot/Assayer/tree/main/harness/src/main/kotlin/de/chaoscaot/assayer) (`PaperSpec.kt`,
 `TestContext.kt`, `Players.kt`, `Assertions.kt`, `EventRecorder.kt`).
 
 ## Spec structure
