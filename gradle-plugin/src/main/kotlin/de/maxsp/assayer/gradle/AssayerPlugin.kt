@@ -3,7 +3,10 @@ package de.maxsp.assayer.gradle
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
+import org.gradle.api.attributes.AttributeCompatibilityRule
+import org.gradle.api.attributes.Bundling
 import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.CompatibilityCheckDetails
 import org.gradle.api.attributes.LibraryElements
 import org.gradle.api.attributes.Usage
 import org.gradle.api.file.FileCollection
@@ -53,7 +56,7 @@ class AssayerPlugin : Plugin<Project> {
             c.isCanBeResolved = false
             c.description = "Plugins from other projects or modules to install on the test server"
         }
-        fun resolvable(name: String, transitive: Boolean) = project.configurations.create(name) { c ->
+        fun resolvable(name: String, transitive: Boolean, bundling: String?) = project.configurations.create(name) { c ->
             c.isCanBeConsumed = false
             c.isCanBeResolved = true
             c.isTransitive = transitive
@@ -62,11 +65,14 @@ class AssayerPlugin : Plugin<Project> {
                 a.attribute(Usage.USAGE_ATTRIBUTE, project.objects.named(Usage::class.java, Usage.JAVA_RUNTIME))
                 a.attribute(Category.CATEGORY_ATTRIBUTE, project.objects.named(Category::class.java, Category.LIBRARY))
                 a.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, project.objects.named(LibraryElements::class.java, LibraryElements.JAR))
+                if (bundling != null) a.attribute(Bundling.BUNDLING_ATTRIBUTE, project.objects.named(Bundling::class.java, bundling))
             }
         }
-        // The plugin jars themselves, and everything they bring at runtime (their classes come from the plugin, not the harness jar).
-        val extraPluginJars = resolvable("assayerPluginJars", transitive = false)
-        val extraPluginRuntime = resolvable("assayerPluginRuntimeClasspath", transitive = true)
+        // The jars to install: a project's shadowJar if it applies Shadow, else its plain jar.
+        project.dependencies.attributesSchema.attribute(Bundling.BUNDLING_ATTRIBUTE).compatibilityRules.add(ShadowedAcceptsExternal::class.java)
+        val extraPluginJars = resolvable("assayerPluginJars", transitive = false, bundling = Bundling.SHADOWED)
+        // What the test classpath gets from those projects. The server loads it from the plugins, so it stays out of the harness jar.
+        val extraPluginRuntime = resolvable("assayerPluginRuntimeClasspath", transitive = true, bundling = null)
 
         project.afterEvaluate {
             if (ext.configureDependencies.get()) {
@@ -138,6 +144,13 @@ class AssayerPlugin : Plugin<Project> {
     companion object {
         /** Jars needed only by the JUnit launcher in the Gradle test JVM. */
         private val TEST_JVM_ONLY = listOf("junit-platform-", "junit-jupiter-", "apiguardian-api-")
+    }
+}
+
+/** Lets a request for a shaded jar fall back to the plain jar of projects without Shadow. */
+abstract class ShadowedAcceptsExternal : AttributeCompatibilityRule<Bundling> {
+    override fun execute(details: CompatibilityCheckDetails<Bundling>) {
+        if (details.consumerValue?.name == Bundling.SHADOWED && details.producerValue?.name == Bundling.EXTERNAL) details.compatible()
     }
 }
 

@@ -247,6 +247,9 @@ assayer {
 }
 ```
 
+The server lives in `build/assayer/server`. Paper's patched jar and libraries are cached in
+`~/.gradle/caches/assayer`, so only the first run downloads anything.
+
 ### Plugins from other projects
 
 In a multi-project build, install a plugin that another project builds, such as a shared library
@@ -260,12 +263,10 @@ dependencies {
 }
 ```
 
-Gradle builds the jar before the tests run. The shared plugin's classes and runtime libraries are
-left out of the harness jar, so tests use the classes the server loaded from it. See
+Gradle builds the jar before the tests run, using `shadowJar` if that project applies Shadow. The
+shared plugin's classes and runtime libraries are left out of the harness jar, so tests use the
+classes the server loaded from it. Don't bundle the shared plugin into your own plugin's jar. See
 [`examples/monorepo`](examples/monorepo).
-
-The server lives in `build/assayer/server`. Paper's patched jar and libraries are cached in
-`~/.gradle/caches/assayer`, so only the first run downloads anything.
 
 ## Limitations
 
@@ -295,4 +296,5 @@ The server lives in `build/assayer/server`. Paper's patched jar and libraries ar
 | `examples/demo-plugin/` | a Kotlin Paper plugin with 46 tests of every kind above |
 | `examples/monorepo/` | a plugin and the shared library plugin it depends on, built in one Gradle build |
 
-Build with `./gradlew build`; run the demo suite with `cd examples/demo-plugin && ./gradlew test`.
+Build with `./gradlew build`; run the demo suite with `cd examples/demo-plugin && ./gradlew test`
+and the multi-project example with `cd examples/monorepo && ./gradlew test`.

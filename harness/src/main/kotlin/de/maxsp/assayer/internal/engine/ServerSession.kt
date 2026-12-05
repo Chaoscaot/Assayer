@@ -90,8 +90,10 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
 
         val plugins = File(dir, "plugins").apply { mkdirs() }
         plugins.listFiles { f -> f.isFile && f.name.endsWith(".jar") }?.forEach { it.delete() }
-        val pluginNames = config.pluginJars.map { jar ->
-            jar.copyTo(File(plugins, jar.name), overwrite = true)
+        val pluginNames = config.pluginJars.mapIndexed { i, jar ->
+            // Projects in different directories can produce jars with the same name.
+            val target = File(plugins, jar.name).takeUnless { it.exists() } ?: File(plugins, "$i-${jar.name}")
+            jar.copyTo(target, overwrite = true)
             pluginName(jar)
         }
         writeHarnessPlugin(File(plugins, "assayer-runtime.jar"), pluginNames)
