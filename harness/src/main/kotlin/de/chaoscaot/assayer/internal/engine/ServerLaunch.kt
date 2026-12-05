@@ -30,6 +30,12 @@ internal class ServerLaunch private constructor(
     /** Where server 1 records a new archive, moved to [Recording.target] once the server exits cleanly. */
     private val recording: Recording?,
 ) {
+    /**
+     * Whether servers may start at the same time. Paperclip, the fallback, extracts into the
+     * shared bundler cache on every start, and several at once would write over each other.
+     */
+    val parallelSafe: Boolean get() = paper != null || config.bundlerRepoDir == null
+
     private class ExtractedPaper(val classpath: List<File>, val mainClass: String, val nativeAccess: String?)
     private class Recording(val tmp: File, val target: File, val failed: File)
 
@@ -177,9 +183,11 @@ internal class ServerLaunch private constructor(
                 channel.lock().use {
                     if (ready()) return paper
                     marker.delete()
+                    // System properties from jvmArgs, such as a proxy or trust store the download needs.
+                    val properties = config.jvmArgs.filter { it.startsWith("-D") }
                     val process = ProcessBuilder(
-                        config.java.absolutePath, "-Dpaperclip.patchonly=true", "-DbundlerRepoDir=${repo.absolutePath}",
-                        "-jar", config.paperJar.absolutePath,
+                        listOf(config.java.absolutePath) + properties +
+                            listOf("-Dpaperclip.patchonly=true", "-DbundlerRepoDir=${repo.absolutePath}", "-jar", config.paperJar.absolutePath),
                     ).directory(repo).redirectErrorStream(true).redirectOutput(File(repo, "assayer-extract.log")).start()
                     // Keep the lock until Paperclip is gone, so no other run reads jars it is still writing.
                     try {

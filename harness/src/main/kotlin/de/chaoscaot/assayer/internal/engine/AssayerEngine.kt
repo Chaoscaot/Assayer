@@ -123,9 +123,9 @@ class AssayerEngine : TestEngine {
             val config = HarnessConfig.load()
             check(config.eulaAccepted) { EULA_MESSAGE }
             require(config.parallelServers >= 1) { "assayer.parallelServers must be at least 1, was ${config.parallelServers}" }
-            val serverCount = config.parallelServers.coerceAtMost(specs.size)
-            queue = SpecQueue(specs, File(config.serverDir.parentFile, "spec-durations.properties"), slowestFirst = serverCount > 1)
             val launch = ServerLaunch.prepare(config)
+            val serverCount = if (launch.parallelSafe) config.parallelServers.coerceAtMost(specs.size) else 1
+            queue = SpecQueue(specs, File(config.serverDir.parentFile, "spec-durations.properties"), slowestFirst = serverCount > 1)
             // Built by the first server, after it checked the setup, and copied by the others.
             val runtimeJar = lazy { File(config.serverDir.parentFile, "assayer-runtime.jar").also { HarnessJar.write(config, it) } }
             val servers = List(serverCount) { index ->

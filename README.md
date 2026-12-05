@@ -326,8 +326,8 @@ run's timings (`build/assayer/spec-durations.properties`). A spec runs on one se
 end, so its tests still run in order. Specs on different servers share nothing, which also means:
 
 - Every server is its own JVM with `jvmArgs`, so plan memory for all of them.
-- Fixed ports collide. Set ports in `server.properties` (`rcon.port`, `query.port`) or plugin
-  configs (web servers, Votifier) to 0 or leave those features off.
+- Fixed ports collide: RCON, Query and plugin web servers or Votifier can't be shared. Leave
+  them off, give plugins a free port where they accept 0, or run tests that need them on one server.
 - External services such as a database or Redis are shared by all servers at once.
 
 The servers start Paper's jars directly instead of through Paperclip, so the JVM can map a class

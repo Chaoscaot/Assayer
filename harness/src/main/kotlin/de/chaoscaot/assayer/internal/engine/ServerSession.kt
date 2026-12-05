@@ -139,16 +139,23 @@ internal class ServerSession(
      * paper-global.yml from [HarnessConfig.serverFiles] is left as the user wrote it.
      */
     private fun disableNether(dir: File, enableNether: Boolean) {
-        if (PAPER_GLOBAL in serverFiles()) return
         val paperGlobal = File(dir, PAPER_GLOBAL)
-        if (paperGlobal.isFile) {
-            val text = paperGlobal.readText()
-            val updated = Regex("(?m)^(\\s+enable-nether:).*$").replace(text) { "${it.groupValues[1]} $enableNether" }
-            if (updated != text) paperGlobal.writeText(updated)
-        } else {
+        if (!paperGlobal.isFile) {
             paperGlobal.parentFile.mkdirs()
             paperGlobal.writeText("misc:\n  enable-nether: $enableNether\n")
+            return
         }
+        val text = paperGlobal.readText()
+        val key = Regex("(?m)^(\\s+enable-nether:).*$")
+        val misc = Regex("(?m)^misc:[ \t]*\r?\n([ \t]+)")
+        val updated = when {
+            // A paper-global.yml from serverFiles that sets the key keeps its value.
+            key.containsMatchIn(text) -> if (PAPER_GLOBAL in serverFiles()) return else key.replace(text) { "${it.groupValues[1]} $enableNether" }
+            misc.containsMatchIn(text) -> misc.find(text)!!.let { text.replaceRange(it.range, "${it.value}enable-nether: $enableNether\n${it.groupValues[1]}") }
+            Regex("(?m)^misc:").containsMatchIn(text) -> return
+            else -> text.trimEnd() + "\nmisc:\n  enable-nether: $enableNether\n"
+        }
+        if (updated != text) paperGlobal.writeText(updated)
     }
 
     /** Relative paths of the user's server files; later roots win. server.properties is merged instead. */
