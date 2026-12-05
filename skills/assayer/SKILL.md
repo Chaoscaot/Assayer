@@ -136,7 +136,7 @@ Rules that keep specs correct:
   prefer `messages() shouldContainMessage` over `lastMessage()`.
 - Get the live plugin with `plugin<MyPlugin>()`. It is the same instance the server loaded.
 - `player { op = true; gameMode = ...; permission(...); location = ... }` applies after the join.
-  Join listeners see a plain player. `op` is saved in `ops.json` and survives into later tests and
+  Join listeners see the player without them (but with any op status saved earlier). `op` is saved in `ops.json` and survives into later tests and
   runs, and generated names (`Tester1`, ...) repeat every run. Prefer `permission(...)`; when you
   need op, add `onCleanup { player.isOp = false }`.
 - Each test gets a fresh context. Players, spawned entities, listeners, recorders and blocks set
@@ -145,10 +145,11 @@ Rules that keep specs correct:
 - `beforeEach` shares the test's context. `beforeAll` has its own context that lives until the
   container ends; share values from it through a `lateinit var` in the spec body.
 - Build in-world things at `origin`, a loaded spot 128 blocks away from every other test's.
-- A listener that throws during a test or its `beforeEach`/`afterEach` fails the test (exceptions
-  logged at ERROR). Exceptions in scheduled tasks (logged at WARNING), at plugin startup and in
-  `beforeAll`/`afterAll` do not, so assert the task's effect and check `plugin<MyPlugin>().isEnabled`. Call
-  `allowServerErrors()` only when the test provokes an error on purpose.
+- Code in a test or hook that throws fails it directly. Exceptions Bukkit catches and logs are
+  different: a listener logged at ERROR during a test or its `beforeEach`/`afterEach` fails the
+  test, but scheduled tasks (logged at WARNING), plugin startup and listeners during
+  `beforeAll`/`afterAll` do not. Assert the task's effect. Call `allowServerErrors()` only when
+  the test provokes an error on purpose.
 
 Pick the cheapest kind of test that proves the behaviour:
 
@@ -188,7 +189,8 @@ Common failure messages:
 
 | Message | Cause |
 |---------|-------|
-| `ServerCrashedException` on every spec | server did not start or the harness plugin did not load; read `assayer-server.log` (missing dependency plugin, bad plugin descriptor, `onEnable` threw, missing Kotlin stdlib) |
+| `ServerCrashedException` on every spec | server did not start or the harness plugin did not load; read `assayer-server.log` (missing dependency plugin, bad plugin descriptor, constructor or `onLoad` threw, missing Kotlin stdlib) |
+| `NoClassDefFoundError` for your plugin's classes | `onEnable` threw and Bukkit disabled the plugin; tests still run, and ones that only check unchanged state can pass. `latest.log` shows `Error occurred while enabling` |
 | Gradle: `TestEngine with ID 'assayer' failed to discover tests` | discovery itself broke, e.g. a tag that is not a valid JUnit tag (spaces); rerun with `--stacktrace` |
 | one failure named after the spec class | the constructor threw during discovery: Bukkit call outside `test {}`, `Duplicate name`, no no-arg constructor |
 | `Test timed out after 30s` | a wait never finished; raise `timeout =` only if the test is slow on purpose |
@@ -206,8 +208,8 @@ you can name why that was not possible.
   share `build/assayer/server`.
 - The world is reset every run, but the rest of `build/assayer/server` is not: plugin data
   folders (saved `config.yml`, databases), `ops.json` and ban lists survive. After changing a
-  default config, or when an earlier run's state could leak in, delete
-  `build/assayer/server/plugins/<PluginName>` or run `./gradlew clean`.
+  default config or database schema, delete `build/assayer/server/plugins/<PluginName>`. For a
+  full reset, including ops and bans, run `./gradlew clean`.
 - Paper plugins (`paper-plugin.yml`) cannot be disabled and re-enabled in the same server.
   `restart(plugin)` only works for `plugin.yml` plugins. Test `onDisable` logic by calling the
   code it calls.

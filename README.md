@@ -240,7 +240,7 @@ assayer {
     acceptEula = true
     paperVersion = "26.3"                    // defaults to the version the harness was built for
     paperBuild = 273
-    pluginJar = tasks.shadowJar.flatMap { it.archiveFile }  // automatic if Shadow is applied
+    pluginJar = tasks.shadowJar.flatMap { it.archiveFile }  // automatic with the com.gradleup.shadow plugin
     extraPlugins.from(file("libs/LuckPerms.jar"))
     serverProperties.put("difficulty", "hard")
     jvmArgs = listOf("-Xmx3G")
