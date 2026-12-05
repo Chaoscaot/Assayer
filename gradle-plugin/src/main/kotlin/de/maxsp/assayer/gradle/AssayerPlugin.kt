@@ -3,6 +3,9 @@ package de.maxsp.assayer.gradle
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
+import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.LibraryElements
+import org.gradle.api.attributes.Usage
 import org.gradle.api.file.FileCollection
 import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.tasks.SourceSetContainer
@@ -44,6 +47,27 @@ class AssayerPlugin : Plugin<Project> {
             c.defaultDependencies { deps -> deps.add(project.dependencies.create("io.papermc.paper:paper-api:${apiVersion.get()}")) }
         }
 
+        // Plugins built by other projects of the same build: dependencies { assayerPlugin(project(":shared")) }
+        val extraPluginDeps = project.configurations.create("assayerPlugin") { c ->
+            c.isCanBeConsumed = false
+            c.isCanBeResolved = false
+            c.description = "Plugins from other projects or modules to install on the test server"
+        }
+        fun resolvable(name: String, transitive: Boolean) = project.configurations.create(name) { c ->
+            c.isCanBeConsumed = false
+            c.isCanBeResolved = true
+            c.isTransitive = transitive
+            c.extendsFrom(extraPluginDeps)
+            c.attributes { a ->
+                a.attribute(Usage.USAGE_ATTRIBUTE, project.objects.named(Usage::class.java, Usage.JAVA_RUNTIME))
+                a.attribute(Category.CATEGORY_ATTRIBUTE, project.objects.named(Category::class.java, Category.LIBRARY))
+                a.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, project.objects.named(LibraryElements::class.java, LibraryElements.JAR))
+            }
+        }
+        // The plugin jars themselves, and everything they bring at runtime (their classes come from the plugin, not the harness jar).
+        val extraPluginJars = resolvable("assayerPluginJars", transitive = false)
+        val extraPluginRuntime = resolvable("assayerPluginRuntimeClasspath", transitive = true)
+
         project.afterEvaluate {
             if (ext.configureDependencies.get()) {
                 project.repositories.maven { it.setUrl("https://repo.papermc.io/repository/maven-public/") }
@@ -75,6 +99,7 @@ class AssayerPlugin : Plugin<Project> {
             .minus(serverProvided)
             .minus(sourceSets.getByName("main").output)
             .minus(ext.providedByPlugin)
+            .minus(extraPluginRuntime)
             .filter { f -> TEST_JVM_ONLY.none { f.name.startsWith(it) } }
 
         val serverDir = project.layout.buildDirectory.dir("assayer/server")
@@ -87,7 +112,7 @@ class AssayerPlugin : Plugin<Project> {
             t.bundlerRepoDir.set(
                 ext.paperVersion.map { project.gradle.gradleUserHomeDir.resolve("caches/assayer/bundler/$it").absolutePath },
             )
-            t.pluginJars.from(ext.pluginJar, ext.extraPlugins)
+            t.pluginJars.from(ext.pluginJar, ext.extraPlugins, extraPluginJars)
             t.serverClasspath.from(serverClasspath)
             t.jvmArgs.set(ext.jvmArgs)
             t.serverProperties.set(ext.serverProperties)
@@ -104,7 +129,7 @@ class AssayerPlugin : Plugin<Project> {
             test.javaLauncher.convention(ext.javaLauncher)
             test.inputs.files(config.flatMap { it.outputFile }).withPropertyName("assayerConfig")
             test.inputs.files(serverClasspath).withPropertyName("assayerServerClasspath")
-            test.inputs.files(ext.pluginJar, ext.extraPlugins).withPropertyName("assayerPlugins")
+            test.inputs.files(ext.pluginJar, ext.extraPlugins, extraPluginJars).withPropertyName("assayerPlugins")
             val configFile = config.flatMap { it.outputFile }
             test.jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dassayer.config=${configFile.get().asFile.absolutePath}") })
         }

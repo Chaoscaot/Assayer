@@ -247,6 +247,23 @@ assayer {
 }
 ```
 
+### Plugins from other projects
+
+In a multi-project build, install a plugin that another project builds, such as a shared library
+plugin, with the `assayerPlugin` configuration:
+
+```kotlin
+dependencies {
+    compileOnly(project(":shared"))      // the shared plugin provides these classes on the server
+    testImplementation(project(":shared"))
+    assayerPlugin(project(":shared"))     // builds its jar and installs it on the test server
+}
+```
+
+Gradle builds the jar before the tests run. The shared plugin's classes and runtime libraries are
+left out of the harness jar, so tests use the classes the server loaded from it. See
+[`examples/monorepo`](examples/monorepo).
+
 The server lives in `build/assayer/server`. Paper's patched jar and libraries are cached in
 `~/.gradle/caches/assayer`, so only the first run downloads anything.
 
@@ -276,5 +293,6 @@ The server lives in `build/assayer/server`. Paper's patched jar and libraries ar
 | `gradle-plugin/` | `de.maxsp.assayer` Gradle plugin |
 | `build-logic/` | patches the Paper server jar (from Mojang's jar plus Paper's bsdiff patch) so the harness compiles against server internals |
 | `examples/demo-plugin/` | a Kotlin Paper plugin with 46 tests of every kind above |
+| `examples/monorepo/` | a plugin and the shared library plugin it depends on, built in one Gradle build |
 
 Build with `./gradlew build`; run the demo suite with `cd examples/demo-plugin && ./gradlew test`.

@@ -32,7 +32,10 @@ abstract class AssayerExtension {
     /** The plugin under test. Defaults to the `jar` task output, or `shadowJar` if the Shadow plugin is applied. */
     abstract val pluginJar: RegularFileProperty
 
-    /** Other plugins to install, e.g. dependencies like Vault or LuckPerms. */
+    /**
+     * Other plugin jars to install, e.g. dependencies like Vault or LuckPerms. For a plugin built by
+     * another project of the same build, use `dependencies { assayerPlugin(project(":shared")) }` instead.
+     */
     abstract val extraPlugins: ConfigurableFileCollection
 
     /** Entries merged into server.properties (on top of fast, test-friendly defaults). */
