@@ -65,6 +65,7 @@ private val Player.client: FakeClient get() = runtime.clientOf(this)
 private val Player.nms get() = (this as CraftPlayer).handle
 private val sequence = AtomicInteger(1)
 private val suggestionIds = AtomicInteger()
+private val tabCompleting = java.util.concurrent.ConcurrentHashMap.newKeySet<java.util.UUID>()
 
 /** Handles a serverbound packet as if this player's client had sent it. */
 fun Player.receivePacket(packet: Packet<ServerGamePacketListener>) {
@@ -89,8 +90,11 @@ fun Player.command(command: String) = receivePacket(ServerboundChatCommandPacket
  * Presses Tab after typing `/[input]` and returns the suggestions the client receives, or an
  * empty list if the server sends none. Covers Brigadier suggestions, legacy `TabCompleter` and
  * `Command.tabComplete`, and `AsyncTabCompleteEvent`/`TabCompleteEvent` listeners.
+ *
+ * Don't run two of these for the same player at once: Paper drops the older request.
  */
 suspend fun Player.tabComplete(input: String): List<String> {
+    check(tabCompleting.add(uniqueId)) { "$name is already waiting for tab completion" }
     val buffer = "/" + input.removePrefix("/")
     val id = suggestionIds.incrementAndGet()
     // Paper answers asynchronously and sends nothing when there is nothing to suggest, so watch
@@ -100,9 +104,9 @@ suspend fun Player.tabComplete(input: String): List<String> {
     val pluginManager = org.bukkit.Bukkit.getPluginManager()
     pluginManager.registerEvent(AsyncTabCompleteEvent::class.java, watcher, EventPriority.MONITOR, { _, e ->
         e as AsyncTabCompleteEvent
-        if (e.sender === this && e.buffer == buffer) {
-            if (e.isHandled && e.completions().isEmpty()) willReply.complete(false)
-            if (!e.isHandled && e.isCancelled) willReply.complete(false)
+        // Cancelled: nothing is sent. Handled: Paper sends the completions itself, if any.
+        if (e.sender === this && e.buffer == buffer && (e.isCancelled || (e.isHandled && e.completions().isEmpty()))) {
+            willReply.complete(false)
         }
     }, runtime.plugin, false)
     pluginManager.registerEvent(AsyncPlayerSendSuggestionsEvent::class.java, watcher, EventPriority.MONITOR, { _, e ->
@@ -111,16 +115,19 @@ suspend fun Player.tabComplete(input: String): List<String> {
     }, runtime.plugin, false)
     try {
         receivePacket(ServerboundCommandSuggestionPacket(id, buffer))
-        val replies = withTimeoutOrNull(10.seconds) { willReply.await() }
-            ?: error("$name got no tab-completion answer for $buffer within 10s")
-        if (!replies) return emptyList()
-        while (true) {
-            packets<ClientboundCommandSuggestionsPacket>().firstOrNull { it.id() == id }
-                ?.let { reply -> return reply.suggestions().map { it.text() } }
-            de.maxsp.assayer.internal.runtime.awaitTicks(runtime.plugin, 1)
-        }
+        return withTimeoutOrNull(10.seconds) { if (willReply.await()) awaitSuggestions(id) else emptyList() }
+            ?: error("$name got no tab-completion answer for $buffer within 10s (tab completion disabled or throttled?)")
     } finally {
         HandlerList.unregisterAll(watcher)
+        tabCompleting.remove(uniqueId)
+    }
+}
+
+private suspend fun Player.awaitSuggestions(id: Int): List<String> {
+    while (true) {
+        packets<ClientboundCommandSuggestionsPacket>().firstOrNull { it.id() == id }
+            ?.let { reply -> return reply.suggestions().map { it.text() } }
+        de.maxsp.assayer.internal.runtime.awaitTicks(runtime.plugin, 1)
     }
 }
 

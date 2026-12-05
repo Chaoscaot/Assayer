@@ -10,7 +10,7 @@ import org.bukkit.entity.Player
  * `plugin.yml` commands and older command frameworks work. Kept here to show that the harness
  * tests these exactly like Brigadier commands.
  */
-class WarpCommand : Command("warp", "Teleports you to a warp", "/warp <spawn|arena>", listOf("w")) {
+class WarpCommand : Command("warp", "Teleports you to a warp", "/warp <spawn|arena>", listOf("wp")) {
     init {
         permission = "demo.warp"
     }

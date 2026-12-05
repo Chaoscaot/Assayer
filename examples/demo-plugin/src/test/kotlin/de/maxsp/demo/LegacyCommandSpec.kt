@@ -9,6 +9,8 @@ import de.maxsp.assayer.shouldBeEmpty
 import de.maxsp.assayer.shouldContain
 import de.maxsp.assayer.shouldHaveText
 import de.maxsp.assayer.tabComplete
+import com.destroystokyo.paper.event.server.AsyncTabCompleteEvent
+import org.bukkit.event.EventPriority
 import org.bukkit.event.player.PlayerCommandPreprocessEvent
 
 /** Integration tests for a legacy Bukkit command that doesn't use Brigadier. */
@@ -31,7 +33,7 @@ class LegacyCommandSpec : PaperSpec({
 
         test("works through its alias and the plugin prefix") {
             val alice = player("Alice") { permission("demo.warp") }
-            alice.command("w spawn")
+            alice.command("wp spawn")
             alice.lastMessage() shouldHaveText "Warped to spawn"
             alice.command("demo:warp arena")
             alice.lastMessage() shouldHaveText "Warped to arena"
@@ -62,6 +64,17 @@ class LegacyCommandSpec : PaperSpec({
             alice.tabComplete("warp ar") shouldBe listOf("arena")
             alice.tabComplete("warp x").shouldBeEmpty()
         }
+    }
+
+    test("returns completions supplied by an AsyncTabCompleteEvent listener") {
+        listen<AsyncTabCompleteEvent> { if (it.buffer == "/warp ") it.completions = listOf("hub") }
+        player().tabComplete("warp ") shouldBe listOf("hub")
+    }
+
+    test("returns nothing when an AsyncTabCompleteEvent listener cancels") {
+        listen<AsyncTabCompleteEvent> { if (it.buffer == "/warp ") it.completions = listOf("hub") }
+        listen<AsyncTabCompleteEvent>(EventPriority.HIGHEST) { if (it.buffer == "/warp ") it.isCancelled = true }
+        player { permission("demo.warp") }.tabComplete("warp ").shouldBeEmpty()
     }
 
     test("tab-completes Brigadier commands too") {
