@@ -29,22 +29,36 @@ import java.util.jar.JarOutputStream
 import java.util.jar.Manifest
 import java.util.zip.ZipEntry
 
-/** One Paper server process for one test run. */
-internal class ServerSession(private val config: HarnessConfig) : AutoCloseable {
+/**
+ * One Paper server process. Server [index] 0 lives in the configured server directory, further
+ * ones in `<serverDir>-2`, `<serverDir>-3` and so on. It runs specs from [SpecQueue] until none are left.
+ */
+internal class ServerSession(
+    private val config: HarnessConfig,
+    private val index: Int,
+    private val launch: ServerLaunch,
+) : AutoCloseable {
     private var process: Process? = null
     private val logTail = ArrayDeque<String>()
     @Volatile private var startedAt: Long = 0
-    private val logFile = File(config.serverDir, "logs/assayer-server.log")
+    private val serverDir = if (index == 0) config.serverDir else File(config.serverDir.parentFile, "${config.serverDir.name}-${index + 1}")
+    private val label = if (index == 0) "server" else "server-${index + 1}"
+    private val logFile = File(serverDir, "logs/assayer-server.log")
 
-    fun run(specs: List<SpecDescriptor>, listener: EngineExecutionListener) {
+    /**
+     * Runs specs until the queue is empty. Throws if the server failed; specs it had taken are
+     * already reported as failed then, and the caller fails the ones nobody took with the same error.
+     */
+    fun run(queue: SpecQueue, listener: EngineExecutionListener) {
         prepareServerDirectory()
-        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { serverSocket ->
+        val crash = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { serverSocket ->
             startServer(serverSocket.localPort)
             val socket = awaitConnection(serverSocket)
             socket.soTimeout = TimeUnit.MINUTES.toMillis(10).toInt()
-            socket.use { exchange(it, specs, listener) }
+            socket.use { exchange(it, queue, listener) }
         }
         awaitExit()
+        if (crash != null) throw crash
     }
 
     // ---- server directory ----
@@ -55,7 +69,7 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
                 "Set `assayer { acceptEula = true }` in your build script to confirm you accept it."
         }
         validateSetup()
-        val dir = config.serverDir.apply { mkdirs() }
+        val dir = serverDir.apply { mkdirs() }
         removeStaleServerFiles(dir)
         File(dir, "eula.txt").writeText("eula=true\n")
 
@@ -121,6 +135,24 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
         }
         writeHarnessPlugin(File(plugins, "assayer-runtime.jar"), pluginNames)
         copyServerFiles(dir)
+        disableNether(dir, properties["allow-nether"]?.toBooleanStrictOrNull() ?: true)
+    }
+
+    /**
+     * Paper 26 ignores allow-nether in server.properties and reads misc.enable-nether instead. A
+     * paper-global.yml from [HarnessConfig.serverFiles] is left as the user wrote it.
+     */
+    private fun disableNether(dir: File, enableNether: Boolean) {
+        if (PAPER_GLOBAL in serverFiles()) return
+        val paperGlobal = File(dir, PAPER_GLOBAL)
+        if (paperGlobal.isFile) {
+            val text = paperGlobal.readText()
+            val updated = Regex("(?m)^(\\s+enable-nether:).*$").replace(text) { "${it.groupValues[1]} $enableNether" }
+            if (updated != text) paperGlobal.writeText(updated)
+        } else {
+            paperGlobal.parentFile.mkdirs()
+            paperGlobal.writeText("misc:\n  enable-nether: $enableNether\n")
+        }
     }
 
     /** Relative paths of the user's server files; later roots win. server.properties is merged instead. */
@@ -290,32 +322,13 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
     // ---- process ----
 
     private fun startServer(port: Int) {
-        val command = buildList {
-            add(config.java.absolutePath)
-            addAll(config.jvmArgs)
-            add("-Dassayer.port=$port")
-            config.bundlerRepoDir?.let { add("-DbundlerRepoDir=${it.absolutePath}") }
-            add("-Dpaper.disableStartupVersionCheck=true")
-            // A world template from before 26.1 is migrated on every run; skip Paper's 30 s warning delay.
-            add("-Dpaper.disableMigrationDelay=true")
-            add("-Dnet.kyori.ansi.colorLevel=none")
-            add("-Dterminal.jline=false")
-            add("-Dterminal.ansi=false")
-            add("-jar")
-            add(config.paperJar.absolutePath)
-            add("--nogui")
-            // Pin the world to the server directory, where it was reset and seeded; bukkit.yml could move it.
-            add("--world-container")
-            add(config.serverDir.absolutePath)
-            addAll(config.serverArgs)
-        }
         logFile.parentFile.mkdirs()
-        val p = ProcessBuilder(command)
-            .directory(config.serverDir)
+        val p = ProcessBuilder(launch.command(index, port, serverDir))
+            .directory(serverDir)
             .redirectErrorStream(true)
             .start()
         process = p
-        Thread({ pumpOutput(p) }, "assayer-server-output").apply { isDaemon = true }.start()
+        Thread({ pumpOutput(p) }, "assayer-$label-output").apply { isDaemon = true }.start()
     }
 
     private fun pumpOutput(p: Process) {
@@ -328,7 +341,7 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
                     if (logTail.size > 60) logTail.removeFirst()
                 }
                 if (startedAt == 0L && "Done (" in line && "For help" in line) startedAt = System.nanoTime()
-                if (config.showServerOutput) println("[server] $line")
+                if (config.showServerOutput) println("[$label] $line")
             }
         }
     }
@@ -352,17 +365,20 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
 
     private fun awaitExit() {
         val p = process ?: return
-        if (!p.waitFor(config.shutdownTimeoutSeconds, TimeUnit.SECONDS)) {
+        if (!p.waitFor(launch.shutdownTimeoutSeconds(index), TimeUnit.SECONDS)) {
             p.destroy()
             if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly()
         }
     }
 
     override fun close() {
-        process?.takeIf { it.isAlive }?.let {
-            it.destroy()
-            if (!it.waitFor(10, TimeUnit.SECONDS)) it.destroyForcibly()
+        val p = process ?: return
+        if (p.isAlive) {
+            p.destroy()
+            if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly()
         }
+        p.waitFor(10, TimeUnit.SECONDS)
+        launch.exited(index, if (p.isAlive) -1 else p.exitValue())
     }
 
     private fun tail(): String = synchronized(logTail) { logTail.joinToString("\n") } +
@@ -370,7 +386,8 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
 
     // ---- protocol ----
 
-    private fun exchange(socket: Socket, specs: List<SpecDescriptor>, listener: EngineExecutionListener) {
+    /** Returns the error that ended the exchange early, or null after a normal finish. */
+    private fun exchange(socket: Socket, queue: SpecQueue, listener: EngineExecutionListener): Throwable? {
         val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
         val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
 
@@ -378,28 +395,36 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
         val version = input.readInt()
         check(version == Wire.VERSION) { "Harness version mismatch (engine ${Wire.VERSION}, server $version)" }
 
-        output.writeInt(Wire.RUN)
-        output.writeInt(specs.size)
-        for (spec in specs) {
-            output.writeUTF(spec.wirePath.single())
-            val tests = spec.descendants.filter { it.isTest }
-            output.writeInt(tests.size)
-            tests.forEach { output.writePath(it.wirePath.drop(1)) }
-        }
-        output.flush()
-
+        val assigned = mutableListOf<SpecDescriptor>()
         val byPath = HashMap<List<String>, TestDescriptor>()
-        specs.forEach { spec -> byPath[spec.wirePath] = spec; spec.descendants.forEach { byPath[it.wirePath] = it } }
         val started = ArrayDeque<TestDescriptor>()
         val reported = HashSet<TestDescriptor>()
+        val specStartedAt = HashMap<SpecDescriptor, Long>()
 
         try {
             loop@ while (true) {
                 when (val type = input.readInt()) {
+                    Wire.NEXT -> {
+                        val spec = queue.next()
+                        if (spec == null) {
+                            output.writeInt(Wire.END)
+                        } else {
+                            assigned += spec
+                            byPath[spec.wirePath] = spec
+                            spec.descendants.forEach { byPath[it.wirePath] = it }
+                            output.writeInt(Wire.SPEC)
+                            output.writeUTF(spec.wirePath.single())
+                            val tests = spec.descendants.filter { it.isTest }
+                            output.writeInt(tests.size)
+                            tests.forEach { output.writePath(it.wirePath.drop(1)) }
+                        }
+                        output.flush()
+                    }
                     Wire.STARTED -> byPath[input.readPath()]?.let {
                         listener.executionStarted(it)
                         started.push(it)
                         reported += it
+                        if (it is SpecDescriptor) specStartedAt[it] = System.nanoTime()
                     }
                     Wire.FINISHED -> {
                         val d = byPath[input.readPath()]
@@ -408,6 +433,7 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
                         if (d != null) {
                             started.remove(d)
                             listener.executionFinished(d, result(status, failure))
+                            if (d is SpecDescriptor) specStartedAt[d]?.let { queue.recordDuration(d, (System.nanoTime() - it) / 1e9) }
                         }
                     }
                     Wire.SKIPPED -> {
@@ -435,11 +461,13 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
                 else -> e
             }
             while (started.isNotEmpty()) listener.executionFinished(started.pop(), TestExecutionResult.failed(crash))
-            specs.filter { it !in reported }.forEach {
+            assigned.filter { it !in reported }.forEach {
                 listener.executionStarted(it)
                 listener.executionFinished(it, TestExecutionResult.failed(crash))
             }
+            return crash
         }
+        return null
     }
 
     private fun result(status: Int, failure: RemoteFailure?): TestExecutionResult = when (status) {
@@ -480,6 +508,7 @@ private val RESERVED_NAMES = listOf(
 )
 
 private const val SERVER_FILES_MANIFEST = ".assayer-server-files"
+private const val PAPER_GLOBAL = "config/paper-global.yml"
 
 private const val FLAT_LAYERS =
     "{\"layers\":[{\"block\":\"minecraft:bedrock\",\"height\":1},{\"block\":\"minecraft:dirt\",\"height\":2}," +

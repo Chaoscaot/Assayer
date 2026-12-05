@@ -6,6 +6,7 @@ import de.chaoscaot.assayer.PaperSpec
 import de.chaoscaot.assayer.TestNode
 import org.junit.platform.commons.support.ReflectionSupport
 import org.junit.platform.engine.EngineDiscoveryRequest
+import org.junit.platform.engine.EngineExecutionListener
 import org.junit.platform.engine.ExecutionRequest
 import org.junit.platform.engine.TestDescriptor
 import org.junit.platform.engine.TestEngine
@@ -21,7 +22,10 @@ import org.junit.platform.engine.discovery.UniqueIdSelector
 import org.junit.platform.engine.support.descriptor.AbstractTestDescriptor
 import org.junit.platform.engine.support.descriptor.ClassSource
 import org.junit.platform.engine.support.descriptor.EngineDescriptor
+import java.io.File
 import java.lang.reflect.Modifier
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.concurrent.thread
 
 /**
  * JUnit Platform engine that discovers [PaperSpec]s in the Gradle test JVM, starts a Paper server
@@ -103,17 +107,43 @@ class AssayerEngine : TestEngine {
             listener.executionFinished(it, TestExecutionResult.failed(it.discoveryError))
         }
         val runnable = specs.filter { it.discoveryError == null && it.descendants.any { d -> d.isTest } }
-        if (runnable.isNotEmpty()) {
-            try {
-                ServerSession(HarnessConfig.load()).use { it.run(runnable, listener) }
-            } catch (t: Throwable) {
-                runnable.forEach {
-                    listener.executionStarted(it)
-                    listener.executionFinished(it, TestExecutionResult.failed(t))
+        if (runnable.isNotEmpty()) runOnServers(runnable, SynchronizedListener(listener))
+        listener.executionFinished(root, TestExecutionResult.successful())
+    }
+
+    /**
+     * Starts up to `parallelServers` servers that take specs from one queue. A spec runs on one
+     * server from start to end, so its tests still run in order and share that server.
+     */
+    private fun runOnServers(specs: List<SpecDescriptor>, listener: EngineExecutionListener) {
+        val failures = ConcurrentLinkedQueue<Throwable>()
+        var queue: SpecQueue? = null
+        try {
+            val config = HarnessConfig.load()
+            queue = SpecQueue(specs, File(config.serverDir.parentFile, "spec-durations.properties"))
+            val launch = ServerLaunch.prepare(config)
+            val servers = List(config.parallelServers.coerceIn(1, specs.size)) { index ->
+                thread(name = "assayer-server-${index + 1}") {
+                    try {
+                        ServerSession(config, index, launch).use { it.run(queue, listener) }
+                    } catch (t: Throwable) {
+                        failures += t
+                    }
                 }
             }
+            servers.forEach { it.join() }
+            queue.saveTimings()
+        } catch (t: Throwable) {
+            failures += t
         }
-        listener.executionFinished(root, TestExecutionResult.successful())
+        // Specs no server took: every server failed to start, or the configuration is broken.
+        val leftover = queue?.drain() ?: specs
+        val cause = failures.firstOrNull() ?: IllegalStateException("No test server was available to run this spec")
+        leftover.forEach {
+            listener.executionStarted(it)
+            listener.executionFinished(it, TestExecutionResult.failed(cause))
+        }
+        if (leftover.isEmpty()) failures.forEach { System.err.println("Assayer: a test server failed, its share of specs ran on the others: $it") }
     }
 
     companion object {

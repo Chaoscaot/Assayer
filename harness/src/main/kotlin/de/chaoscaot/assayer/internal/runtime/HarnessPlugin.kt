@@ -10,7 +10,7 @@ import java.util.logging.Level
 
 /**
  * The plugin the engine installs next to the plugin under test. It connects back to the engine,
- * receives the selected tests, runs them once the server has finished starting, then shuts down.
+ * runs the specs it hands out once the server has finished starting, then shuts down.
  */
 class HarnessPlugin : JavaPlugin() {
     private var channel: RuntimeChannel? = null
@@ -25,13 +25,12 @@ class HarnessPlugin : JavaPlugin() {
         }
         val channel = RuntimeChannel(Socket(InetAddress.getLoopbackAddress(), port)).also { this.channel = it }
         channel.hello()
-        val specs = channel.readRun()
         val errors = ServerErrorCapture().apply { install(this@HarnessPlugin) }
         // Scheduled tasks start running once the server has finished loading worlds.
         server.scheduler.runTask(this, Runnable {
             CoroutineScope(runtime.dispatcher + SupervisorJob()).launch {
                 try {
-                    TestRunner(runtime, channel, errors).run(specs)
+                    TestRunner(runtime, channel, errors).run()
                 } catch (t: Throwable) {
                     logger.log(Level.SEVERE, "Test run crashed", t)
                 } finally {

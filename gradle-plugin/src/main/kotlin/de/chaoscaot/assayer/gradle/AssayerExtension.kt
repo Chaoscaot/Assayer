@@ -80,6 +80,13 @@ abstract class AssayerExtension {
     /** Delete the world before every run (default true) so runs are reproducible. */
     abstract val freshWorld: Property<Boolean>
 
+    /**
+     * How many servers run specs at the same time. Each spec runs on one server, its tests in
+     * order; specs on different servers share nothing. Each server is a separate JVM with
+     * [jvmArgs]. Defaults to a quarter of the CPU cores, between 1 and 4.
+     */
+    abstract val parallelServers: Property<Int>
+
     /** Echo the server console into the Gradle output. The log is always written to the server directory. */
     abstract val showServerOutput: Property<Boolean>
 

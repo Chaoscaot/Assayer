@@ -1,0 +1,57 @@
+package de.chaoscaot.assayer.internal.engine
+
+import org.junit.platform.engine.EngineExecutionListener
+import org.junit.platform.engine.TestDescriptor
+import org.junit.platform.engine.TestExecutionResult
+import org.junit.platform.engine.reporting.FileEntry
+import org.junit.platform.engine.reporting.ReportEntry
+import java.io.File
+import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Specs waiting for a server. Each server takes the next one when it is free. Specs run longest
+ * first by the previous run's timings, so a slow spec does not start last and keep one server
+ * busy after the others are done. Specs without a timing go first, in discovery order.
+ */
+internal class SpecQueue(specs: List<SpecDescriptor>, private val timingsFile: File) {
+    private val previous: Map<String, Double> = loadTimings()
+    private val pending = ArrayDeque(specs.sortedByDescending { previous[it.className] ?: Double.MAX_VALUE })
+    private val measured = ConcurrentHashMap<String, Double>()
+
+    @Synchronized fun next(): SpecDescriptor? = pending.removeFirstOrNull()
+
+    /** Removes and returns the specs no server took. */
+    @Synchronized fun drain(): List<SpecDescriptor> = pending.toList().also { pending.clear() }
+
+    fun recordDuration(spec: SpecDescriptor, seconds: Double) {
+        measured[spec.className] = seconds
+    }
+
+    fun saveTimings() {
+        if (measured.isEmpty()) return
+        runCatching {
+            val p = Properties()
+            (previous + measured).forEach { (k, v) -> p[k] = "%.3f".format(java.util.Locale.ROOT, v) }
+            timingsFile.parentFile.mkdirs()
+            timingsFile.writer().use { p.store(it, "Spec durations of the last Assayer run, used to start slow specs first") }
+        }
+    }
+
+    private fun loadTimings(): Map<String, Double> = runCatching {
+        val p = Properties().apply { timingsFile.reader().use { load(it) } }
+        p.stringPropertyNames().mapNotNull { k -> p.getProperty(k).toDoubleOrNull()?.let { k to it } }.toMap()
+    }.getOrDefault(emptyMap())
+
+    private val SpecDescriptor.className: String get() = uniqueId.lastSegment.value
+}
+
+/** Serializes listener calls; each server reports from its own thread. */
+internal class SynchronizedListener(private val delegate: EngineExecutionListener) : EngineExecutionListener {
+    @Synchronized override fun dynamicTestRegistered(d: TestDescriptor) = delegate.dynamicTestRegistered(d)
+    @Synchronized override fun executionSkipped(d: TestDescriptor, reason: String) = delegate.executionSkipped(d, reason)
+    @Synchronized override fun executionStarted(d: TestDescriptor) = delegate.executionStarted(d)
+    @Synchronized override fun executionFinished(d: TestDescriptor, result: TestExecutionResult) = delegate.executionFinished(d, result)
+    @Synchronized override fun reportingEntryPublished(d: TestDescriptor, entry: ReportEntry) = delegate.reportingEntryPublished(d, entry)
+    @Synchronized override fun fileEntryPublished(d: TestDescriptor, entry: FileEntry) = delegate.fileEntryPublished(d, entry)
+}

@@ -33,13 +33,14 @@ implemented throws `UnimplementedOperationException`. It also has no Paper plugi
 registries, no world generation and no vanilla game logic. A test passing against a mock tells
 you the plugin works against the mock.
 
-A real server costs about 7 seconds of startup per test run, once, not per test. In exchange
+A real server costs about 5 seconds of startup per test run, once, not per test. In exchange
 every API call, event, command and packet behaves exactly as in production. The demo suite caught
 one bug that only real behaviour shows: vanilla announced the "Diamonds!" advancement in chat
 right after the plugin's reward message, which broke a `lastMessage()` assertion.
 
 So the harness spawns a server. Startup is kept short with a flat world, no nether or end, a
-4-chunk view distance and a cached, pre-patched Paper jar.
+4-chunk view distance, a cached, pre-patched Paper jar and a class data sharing archive of the
+classes Paper loads. Specs are spread over several servers that run at the same time.
 
 ## Quick start
 
@@ -74,8 +75,8 @@ AssayerEngine (JUnit Platform)                  plugins/
   2. writes server.properties, eula,             assayer-runtime.jar  (generated)
      copies plugins, builds the                    = test classes + harness + test libraries
      harness plugin jar                             depends on YourPlugin with join-classpath
-  3. starts java -jar paper.jar      ────────►
-  4. sends the selected tests  ◄──── socket ───► HarnessPlugin runs tests on the main thread
+  3. starts Paper                    ────────►
+  4. hands out specs one by one ◄─── socket ───► HarnessPlugin runs tests on the main thread
   5. reports results to JUnit  ◄───────────────  streams started/finished/failure per test
 ```
 
@@ -254,6 +255,7 @@ assayer {
     worldName = "world"                       // the main world's name (level-name)
     freshWorld = true                        // delete the world before each run
     showServerOutput = false                 // the log is always in build/assayer/server/logs
+    parallelServers = 2                      // default: CPU threads / 6, between 1 and 4
     providedByPlugin.from(configurations.named("pluginLibraries")) // libraries your PluginLoader adds
 }
 ```
@@ -312,8 +314,23 @@ that would change what the harness manages are rejected: the world and plugin di
 (`--world-container`, `--level-name`, `--plugins`), the config files (`--config`, `--bukkit-settings`,
 `--spigot-settings`, `--paper-dir`), `--online-mode`, `--port` and `--host`.
 
-The server lives in `build/assayer/server`. Paper's patched jar and libraries are cached in
-`~/.gradle/caches/assayer`, so only the first run downloads anything.
+The server lives in `build/assayer/server`, further parallel servers in `server-2`, `server-3`
+and so on. Paper's patched jar and libraries are cached in `~/.gradle/caches/assayer`, so only the
+first run downloads anything.
+
+### Parallel servers and startup cache
+
+With `parallelServers` above 1, that many servers start at once and take specs from a shared
+queue, slowest first by the previous run's timings (`build/assayer/spec-durations.properties`).
+A spec runs on one server from start to end, so its tests still run in order. Specs on different
+servers share nothing. Every server is its own JVM with `jvmArgs`, so plan memory for all of them.
+Set `parallelServers = 1` for the old behaviour of one server for all specs.
+
+The servers start Paper's jars directly instead of through Paperclip, so the JVM can map a class
+data sharing archive of the classes Paper loads. The first run records it when server 1 stops,
+which adds about 15 seconds once per JDK, Paper build and `jvmArgs`. The archives live in
+`~/.gradle/caches/assayer/bundler/<version>/cds`. Any class data sharing flag in `jvmArgs`, such as
+`-Xshare:off`, turns this off.
 
 ### Plugins from other projects
 
@@ -338,9 +355,11 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
 - **Version-locked.** The fake client uses server internals and is compiled against Paper 26.3
   build 273. Other builds of 26.3 probably work, other Minecraft versions need a matching harness
   release.
-- **One server per run.** Specs run one after another in one server. The context cleans up what
-  it created, but other world changes persist between tests. `origin` gives every test its own
-  spot 128 blocks apart to keep them out of each other's way.
+- **Specs share their server.** Each spec runs on one server, after or alongside other specs. The
+  context cleans up what it created, but other world changes persist between the tests and specs
+  of one server. `origin` gives every test its own spot 128 blocks apart to keep them out of each
+  other's way. Don't rely on one spec seeing another's changes; with `parallelServers` above 1
+  they may run on different servers.
 - **No restarting Paper plugins.** Paper detaches a disabled Paper plugin's classloader, so it can
   never be enabled again in the same server. `restart()` only works for `plugin.yml` plugins.
 - **Libraries from a PluginLoader.** Libraries on your plugin's `runtimeClasspath` (Kotlin, for
