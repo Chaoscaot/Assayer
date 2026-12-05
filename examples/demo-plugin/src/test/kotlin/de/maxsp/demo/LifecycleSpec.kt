@@ -1,0 +1,54 @@
+package de.maxsp.demo
+
+import de.maxsp.mctest.PaperSpec
+import de.maxsp.mctest.Tags
+import de.maxsp.mctest.messages
+import de.maxsp.mctest.shouldBe
+import de.maxsp.mctest.shouldBeTrue
+import de.maxsp.mctest.shouldContainMessage
+import de.maxsp.mctest.shouldHaveSize
+import org.bukkit.event.player.PlayerJoinEvent
+
+/** Plugin lifecycle and failure behaviour. */
+class LifecycleSpec : PaperSpec({
+    tags(Tags.INTEGRATION)
+
+    test("the plugin is enabled with its default config") {
+        val plugin = plugin<DemoPlugin>()
+        plugin.isEnabled.shouldBeTrue()
+        plugin.config.getStringList("blocked-names") shouldBe listOf("Griefer")
+    }
+
+    test("config changes on disk apply after reloadConfig") {
+        val plugin = plugin<DemoPlugin>()
+        val file = plugin.dataFolder.resolve("config.yml")
+        val original = file.readText()
+        onCleanup {
+            file.writeText(original)
+            plugin.reloadConfig()
+        }
+        file.writeText(original.replace("Welcome, <player>!", "Hi <player>"))
+        plugin.reloadConfig()
+        player("Reloaded").messages() shouldContainMessage "Hi Reloaded"
+    }
+
+    test("an exception in a listener fails the test unless allowed") {
+        allowServerErrors()
+        listen<PlayerJoinEvent> { error("boom") }
+        player()
+    }
+
+    context("hooks") {
+        val order = mutableListOf<String>()
+        beforeEach { order += "before" }
+        afterEach { order += "after" }
+
+        test("run around each test") {
+            order shouldBe listOf("before")
+        }
+
+        test("and again for the next one") {
+            order shouldHaveSize 3
+        }
+    }
+})

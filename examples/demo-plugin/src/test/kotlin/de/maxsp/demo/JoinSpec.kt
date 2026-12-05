@@ -1,0 +1,49 @@
+package de.maxsp.demo
+
+import de.maxsp.mctest.JoinResult
+import de.maxsp.mctest.PaperSpec
+import de.maxsp.mctest.Tags
+import de.maxsp.mctest.messages
+import de.maxsp.mctest.plainText
+import de.maxsp.mctest.shouldBe
+import de.maxsp.mctest.shouldBeInstanceOf
+import de.maxsp.mctest.shouldContainItem
+import de.maxsp.mctest.shouldContainMessage
+import org.bukkit.Material
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent
+import org.bukkit.event.player.PlayerJoinEvent
+
+/** End-to-end: real clients go through login, configuration and join. */
+class JoinSpec : PaperSpec({
+    tags(Tags.E2E)
+
+    test("players are welcomed with the configured message") {
+        val steve = player("Steve")
+        steve.messages() shouldContainMessage "Welcome, Steve!"
+    }
+
+    test("new players get the menu compass") {
+        player().inventory.shouldContainItem(Material.COMPASS)
+    }
+
+    test("blocked names are denied at pre-login") {
+        val result = join("Griefer")
+        val denied = result.shouldBeInstanceOf<JoinResult.Denied>()
+        denied.reason.plainText() shouldBe "You are not welcome here"
+    }
+
+    test("join fires the full event chain") {
+        val preLogin = recordEvents<AsyncPlayerPreLoginEvent>()
+        val join = expectEvent<PlayerJoinEvent> { player("Eventful") }
+        join.player.name shouldBe "Eventful"
+        preLogin.shouldHaveFired(times = 1)
+    }
+
+    test("the welcome message can be changed in the config") {
+        val plugin = plugin<DemoPlugin>()
+        val original = plugin.config.getString("welcome-message")
+        plugin.config.set("welcome-message", "<player> joined the party")
+        onCleanup { plugin.config.set("welcome-message", original) }
+        player("Party").messages() shouldContainMessage "Party joined the party"
+    }
+})

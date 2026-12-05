@@ -2,4 +2,272 @@
 
 # McTestHarness
 
-Created in [T3 Code](https://t3.codes).
+A Gradle plugin and Kotlin DSL for testing Paper plugins. Tests run inside a real Paper server
+that the plugin starts for you, and players are headless clients that log in over the real
+network protocol. Results show up in Gradle and your IDE like any JUnit test.
+
+```kotlin
+class ShopSpec : PaperSpec({
+    test("/heal needs permission") {
+        val player = player { permission("demo.heal") }
+        player.health = 5.0
+        player.command("heal")
+        player.health shouldBe 20.0
+        player.lastMessage() shouldHaveText "You have been healed"
+    }
+})
+```
+
+Built for Paper 26.3 (build 273), Java 25 and Gradle 9.
+
+## Why a real server and not MockBukkit
+
+I compared the two approaches before writing any code.
+
+MockBukkit reimplements the Bukkit API in memory. It starts fast, but every method it hasn't
+implemented throws `UnimplementedOperationException`. It also has no Paper plugin lifecycle
+(bootstrappers, loaders, `paper-plugin.yml` dependencies), no Brigadier command tree, no
+registries, no world generation and no vanilla game logic. A test passing against a mock tells
+you the plugin works against the mock.
+
+A real server costs about 7 seconds of startup per test run, once, not per test. In exchange
+every API call, event, command and packet behaves exactly as in production. The demo suite caught
+one bug that only real behaviour shows: vanilla announced the "Diamonds!" advancement in chat
+right after the plugin's reward message, which broke a `lastMessage()` assertion.
+
+So the harness spawns a server. Startup is kept short with a flat world, no nether or end, a
+4-chunk view distance and a cached, pre-patched Paper jar.
+
+## Quick start
+
+```kotlin
+// build.gradle.kts of your plugin
+plugins {
+    kotlin("jvm") version "2.4.20"
+    id("de.maxsp.mctestharness")
+}
+
+kotlin { jvmToolchain(25) }
+
+mcTest {
+    acceptEula = true // you accept https://aka.ms/MinecraftEULA
+}
+```
+
+Put specs in `src/test/kotlin` and run `./gradlew test`. The plugin adds the harness, `paper-api`
+and the JUnit launcher to the test classpath, downloads Paper and builds your plugin jar.
+
+Until there is a published release, include this repository as a composite build like
+[`examples/demo-plugin/settings.gradle.kts`](examples/demo-plugin/settings.gradle.kts) does.
+
+## How it works
+
+```
+Gradle test JVM                                Paper server process
+───────────────                                ────────────────────
+McTestEngine (JUnit Platform)                  plugins/
+  1. discovers PaperSpec classes                 YourPlugin.jar
+  2. writes server.properties, eula,             mctestharness-runtime.jar  (generated)
+     copies plugins, builds the                    = test classes + harness + test libraries
+     harness plugin jar                             depends on YourPlugin with join-classpath
+  3. starts java -jar paper.jar      ────────►
+  4. sends the selected tests  ◄──── socket ───► HarnessPlugin runs tests on the main thread
+  5. reports results to JUnit  ◄───────────────  streams started/finished/failure per test
+```
+
+The generated harness plugin declares your plugin as a dependency with `join-classpath: true`.
+Test classes therefore see the exact `Class` objects of your loaded plugin, and
+`plugin<YourPlugin>()` returns the live instance.
+
+Fake players connect through an in-memory Netty channel. Each one runs handshake, login,
+configuration and play like a vanilla client, so `AsyncPlayerPreLoginEvent`, whitelist checks,
+player data loading and join listeners all happen for real. The client answers keep-alives,
+pings, teleport confirmations, chunk batches, known packs and the code of conduct, and reports
+"world loaded" the way a client leaving the loading screen does. Player actions such as
+`click()` or `attack()` build the serverbound packet a real client would send and hand it to the
+server's packet handler, so the call returns after the server has processed it.
+
+## Writing tests
+
+A spec is a class extending `PaperSpec`. Its constructor block registers tests. That block also
+runs in the Gradle JVM for discovery, so only call Bukkit inside `test {}` and hooks.
+
+```kotlin
+class MenuSpec : PaperSpec({
+    tags(Tags.E2E)
+
+    beforeEach { world.time = 1000 }
+
+    describe("the server menu") {
+        test("opens with the compass") { /* ... */ }
+        xtest("not ready yet") { }
+    }
+
+    withData(0, -1, -100) { amount ->
+        shouldThrow<IllegalArgumentException> { plugin<DemoPlugin>().stats.addDiamonds(player(), amount) }
+    }
+})
+```
+
+Test bodies are suspending functions on the server main thread. Waiting with `awaitTicks(20)` lets
+the server keep ticking. Every test gets a fresh `TestContext`, and it removes the players,
+entities, listeners and blocks the test created when the test ends.
+
+Each kind of test below has a working example in [`examples/demo-plugin`](examples/demo-plugin/src/test/kotlin/de/maxsp/demo).
+
+### Plain JVM unit tests
+
+Logic that doesn't touch Bukkit doesn't need a server. Write a normal JUnit Jupiter test in the
+same source set; Gradle runs it alongside the specs.
+See [`PriceCalculatorTest`](examples/demo-plugin/src/test/kotlin/de/maxsp/demo/PriceCalculatorTest.kt).
+
+### In-server unit tests
+
+Test one class against real Bukkit objects instead of mocks.
+
+```kotlin
+test("diamonds accumulate") {
+    val stats = plugin<DemoPlugin>().stats
+    val player = player()
+    stats.addDiamonds(player, 2)
+    stats.addDiamonds(player, 3) shouldBe 5
+}
+```
+
+### Integration tests
+
+Commands, config, events and the scheduler, wired together as the plugin registers them.
+
+```kotlin
+console("greet").output shouldContain "Hello"          // console sender with captured feedback
+val event = expectEvent<PlayerCommandPreprocessEvent> { alice.command("greet") }
+val joins = recordEvents<PlayerJoinEvent>()             // records until the test ends
+listen<BlockBreakEvent> { it.isCancelled = true }       // temporary listener
+callEvent(MyCustomEvent(...))
+eventually { player.actionBars().last() shouldHaveText "Go!" }
+awaitCondition { !player.isOnline }
+```
+
+### End-to-end tests
+
+Players driven through client packets.
+
+| Call | Client action |
+|------|---------------|
+| `player(name) { op = true; gameMode = CREATIVE; location = origin; permission("x") }` | joins and waits until loaded |
+| `join(name)` | returns `Joined` or `Denied(reason)`, for testing login rules |
+| `player.command("heal")` | types `/heal` |
+| `player.chat("hi")` | Bukkit's own chat pipeline |
+| `player.rightClick(block, face)` / `rightClickAir()` / `leftClick(block)` | use item on block, use item, start digging |
+| `player.interact(entity)` / `attack(entity)` | right-click and hit entities |
+| `player.click(slot, Click.SHIFT_LEFT)` / `clickNumberKey` / `closeContainer()` | inventory clicks |
+| `player.selectSlot(3)` / `dropHeldItem()` / `swapHands()` | hotbar, Q, F |
+| `player.moveTo(location)` | movement packet |
+| `player.quit()` | disconnects and waits for the quit |
+
+What the client received:
+
+```kotlin
+player.messages()        // chat lines as Adventure components
+player.lastMessage()
+player.actionBars()
+player.titles(); player.subtitles()
+player.sounds()          // e.g. Key.key("entity.experience_orb.pickup")
+player.kickReason        // reason on the disconnect screen
+player.packets<ClientboundBossEventPacket>()   // raw packets, needs NMS on your classpath
+player.clearReceived()
+```
+
+These accessors are `suspend` on purpose. Paper holds outbound packets behind ones that aren't
+ready (chunks waiting for light) and only drains that queue while the server ticks. Blocking the
+main thread until a packet arrives can deadlock, so the accessor sends a ping down the same
+connection and suspends until the client has seen it.
+
+### Lifecycle and failure tests
+
+Config reloads, failure handling and hooks. If a listener or scheduled task throws while a test
+runs, Bukkit only logs it. The harness watches the server log and fails the test with that
+exception. Call `allowServerErrors()` in tests that provoke errors on purpose.
+
+### Performance tests
+
+```kotlin
+val result = benchmark("lookup", iterations = 10_000) { stats.diamonds(player) }
+result.p95 shouldBeLessThan 1.milliseconds
+
+val ticks = measureTicks(ticks = 40) { repeat(20) { player() } }
+ticks.meanMspt shouldBeLessThan 50.0
+```
+
+Both publish their numbers as JUnit report entries.
+
+### Assertions
+
+The DSL ships `shouldBe`, `shouldContain`, `shouldThrow`, `shouldHaveSize`, comparison matchers,
+component matchers (`shouldHaveText`, `shouldContainText`, `shouldContainMessage`) and Bukkit
+matchers (`shouldBeType`, `shouldContainItem`). Failures carry expected and actual values, so
+IntelliJ shows a diff. kotlin.test, Kotest assertions and AssertJ work too.
+
+## Running subsets
+
+Tags become JUnit tags, so standard Gradle filtering works:
+
+```kotlin
+tasks.register<Test>("e2eTest") {
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("e2e") }
+}
+```
+
+`./gradlew test --tests 'de.maxsp.demo.MenuSpec'` runs a single spec. Pass
+`-PserverOutput=true` in the demo to see the server console.
+
+## Configuration
+
+```kotlin
+mcTest {
+    acceptEula = true
+    paperVersion = "26.3"                    // defaults to the version the harness was built for
+    paperBuild = 273
+    pluginJar = tasks.shadowJar.flatMap { it.archiveFile }  // automatic if Shadow is applied
+    extraPlugins.from(file("libs/LuckPerms.jar"))
+    serverProperties.put("difficulty", "hard")
+    jvmArgs = listOf("-Xmx3G")
+    freshWorld = true                        // delete the world before each run
+    showServerOutput = false                 // the log is always in build/mctest/server/logs
+    providedByPlugin.from(configurations.named("pluginLibraries"))
+}
+```
+
+The server lives in `build/mctest/server`. Paper's patched jar and libraries are cached in
+`~/.gradle/caches/mctestharness`, so only the first run downloads anything.
+
+## Limitations
+
+- **Version-locked.** The fake client uses server internals and is compiled against Paper 26.3
+  build 273. Other builds of 26.3 probably work, other Minecraft versions need a matching harness
+  release.
+- **One server per run.** Specs run one after another in one server. The context cleans up what
+  it created, but other world changes persist between tests. `origin` gives every test its own
+  spot 128 blocks apart to keep them out of each other's way.
+- **No restarting Paper plugins.** Paper detaches a disabled Paper plugin's classloader, so it can
+  never be enabled again in the same server. `restart()` only works for `plugin.yml` plugins.
+- **Shared libraries.** Libraries on your plugin's `runtimeClasspath` (Kotlin, for example) are
+  left out of the harness jar so tests use the plugin's copy. If your plugin loads a library some
+  other way, add it to `providedByPlugin`, otherwise passing its types between test and plugin
+  fails with `ClassCastException`.
+- **Gradle only.** Specs need the config the Gradle plugin writes. IntelliJ's "run test" works when
+  it delegates to Gradle, which is the default.
+- **JUnit 6.** The engine uses JUnit Platform 6.1. Projects still on JUnit 5 need to upgrade.
+
+## Repository layout
+
+| Path | Contents |
+|------|----------|
+| `harness/` | DSL, assertions, JUnit engine, in-server runner, fake client |
+| `gradle-plugin/` | `de.maxsp.mctestharness` Gradle plugin |
+| `build-logic/` | patches the Paper server jar (from Mojang's jar plus Paper's bsdiff patch) so the harness compiles against server internals |
+| `examples/demo-plugin/` | a Kotlin Paper plugin with 46 tests of every kind above |
+
+Build with `./gradlew build`; run the demo suite with `cd examples/demo-plugin && ./gradlew test`.

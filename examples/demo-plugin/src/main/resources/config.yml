@@ -1,0 +1,4 @@
+welcome-message: "Welcome, <player>!"
+blocked-names:
+  - Griefer
+diamond-reward: 1
