@@ -149,9 +149,9 @@ Rules that keep specs correct:
   container ends; share values from it through a `lateinit var` in the spec body.
 - Build in-world things at `origin`, a loaded spot 128 blocks away from every other test's.
 - Code in a test or hook that throws fails it directly. Exceptions Bukkit catches and logs are
-  different: a listener logged at ERROR during a test or its `beforeEach`/`afterEach` fails the
-  test, but scheduled tasks (logged at WARNING), plugin startup and listeners during
-  `beforeAll`/`afterAll` do not. Assert the task's effect. Call `allowServerErrors()` only when
+  different: a listener or main-thread scheduled task that throws during a test or its
+  `beforeEach`/`afterEach` fails the test, but async tasks, plugin startup and anything during
+  `beforeAll`/`afterAll` do not. Assert the effect of those. Call `allowServerErrors()` only when
   the test provokes an error on purpose.
 
 Pick the cheapest kind of test that proves the behaviour:

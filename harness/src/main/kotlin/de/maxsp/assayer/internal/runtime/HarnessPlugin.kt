@@ -26,7 +26,7 @@ class HarnessPlugin : JavaPlugin() {
         val channel = RuntimeChannel(Socket(InetAddress.getLoopbackAddress(), port)).also { this.channel = it }
         channel.hello()
         val specs = channel.readRun()
-        val errors = ServerErrorCapture().apply { install() }
+        val errors = ServerErrorCapture().apply { install(this@HarnessPlugin) }
         // Scheduled tasks start running once the server has finished loading worlds.
         server.scheduler.runTask(this, Runnable {
             CoroutineScope(runtime.dispatcher + SupervisorJob()).launch {

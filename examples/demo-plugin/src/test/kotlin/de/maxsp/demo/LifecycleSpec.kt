@@ -38,6 +38,12 @@ class LifecycleSpec : PaperSpec({
         player()
     }
 
+    test("an exception in a scheduled task fails the test unless allowed") {
+        allowServerErrors()
+        server.scheduler.runTask(plugin<DemoPlugin>(), Runnable { error("task boom") })
+        awaitTicks(3)
+    }
+
     context("hooks") {
         val order = mutableListOf<String>()
         beforeEach { order += "before" }
