@@ -1,8 +1,8 @@
 # Assayer DSL reference
 
 Everything below is in package `de.maxsp.assayer`; `import de.maxsp.assayer.*` brings it in.
-Source of truth: `harness/src/main/kotlin/de/maxsp/assayer/` (`PaperSpec.kt`, `TestContext.kt`,
-`Players.kt`, `Assertions.kt`, `EventRecorder.kt`).
+Source of truth: `../assayer/harness/src/main/kotlin/de/maxsp/assayer/` (`PaperSpec.kt`,
+`TestContext.kt`, `Players.kt`, `Assertions.kt`, `EventRecorder.kt`).
 
 ## Spec structure
 
@@ -10,7 +10,7 @@ Source of truth: `harness/src/main/kotlin/de/maxsp/assayer/` (`PaperSpec.kt`, `T
 class ShopSpec : PaperSpec({
     tags(Tags.INTEGRATION)                     // UNIT, INTEGRATION, E2E, PERFORMANCE, SLOW, or any string
 
-    beforeAll { }; afterAll { }                // once per container, inside the server
+    beforeAll { }; afterAll { }                // once per container; own context, lives until the container ends
     beforeEach { }; afterEach { }              // around every nested test
 
     test("name", "extra-tag", timeout = 30.seconds) { }   // timeout is wall clock, default 30s
@@ -42,7 +42,7 @@ Test names must be unique within their container.
 | `awaitCondition(timeout = 5.seconds, message) { bool }` | poll once per tick |
 | `eventually(timeout = 5.seconds) { assertions }` | retry every tick until no `AssertionError`/`IllegalStateException` |
 | `async { }` | run blocking work off the main thread, resume on it |
-| `console("cmd")` | run as console; `CommandResult(success, messages)`, `.output` is plain text |
+| `console("cmd")` | run with console permissions (not a `ConsoleCommandSender`); `CommandResult(success, messages)`, `.output` is plain text |
 | `callEvent(event)` | fire through the plugin manager, returns the event |
 | `listen<E>(priority) { e -> }` | temporary listener |
 | `recordEvents<E>(priority, filter)` | `EventRecorder<E>` until the test ends |
@@ -98,7 +98,7 @@ returns. Call them on the main thread (test bodies already are).
 | `closeContainer()` | Escape; `InventoryCloseEvent.Reason.PLAYER` |
 | `moveTo(location, onGround = true)` | movement packet; large jumps are rejected as "moved too quickly" |
 | `quit()` | disconnect and wait for the quit |
-| `receivePacket(packet)` | send any serverbound packet (needs server internals on the classpath) |
+| `receivePacket(packet)` | send any serverbound packet (needs server internals, not on the test classpath by default) |
 | `isTestPlayer` | true for harness clients |
 
 `Click` values: `LEFT`, `RIGHT`, `SHIFT_LEFT`, `SHIFT_RIGHT`, `MIDDLE`, `DROP`, `CONTROL_DROP`,
@@ -113,7 +113,7 @@ returns. Call them on the main thread (test bodies already are).
 | `actionBars()` | action bar texts |
 | `titles()`, `subtitles()` | title texts |
 | `sounds()` | sound keys, e.g. `minecraft:entity.experience_orb.pickup` |
-| `packets<T>()` | raw clientbound packets of type `T` (needs server internals on the classpath) |
+| `packets<T>()` | raw clientbound packets of type `T` (needs server internals, not on the test classpath by default) |
 | `receivedPackets()` | all clientbound packets |
 | `clearReceived()` | forget everything received so far |
 | `syncClient()` | wait until every packet sent so far arrived |
@@ -134,7 +134,7 @@ Failures carry expected and actual values. kotlin.test, Kotest assertions and As
 - Components: `plainText()`, `shouldHaveText` (exact plain text), `shouldContainText`,
   `List<Component>.shouldContainMessage`, `shouldNotContainMessage`
 - Bukkit: `Block.shouldBeType`, `Location.shouldBeType`, `ItemStack?.shouldBeItem`,
-  `Inventory.shouldContainItem(material, amount = 1)`, `shouldNotContainItem`
+  `Inventory.shouldContainItem(material, amount = 1)` (at least `amount` in total), `shouldNotContainItem`
 - `fail("message")`
 
 ### EventRecorder
@@ -161,14 +161,14 @@ assayer {
     acceptEula = true
     paperVersion = "26.3"                     // default: the version the harness was built for
     paperBuild = 273
-    pluginJar = tasks.shadowJar.flatMap { it.archiveFile }   // default: jar, or shadowJar if Shadow is applied
+    pluginJar = tasks.named<Jar>("myJar").flatMap { it.archiveFile }   // default: jar, or shadowJar if Shadow is applied
     extraPlugins.from(file("libs/LuckPerms.jar"))
     serverProperties.put("difficulty", "hard")
     jvmArgs = listOf("-Xmx3G")                // default -Xms1G -Xmx2G
     startupTimeoutSeconds = 300L
     freshWorld = true                         // default: delete the world before each run
     showServerOutput = false                  // log is always in build/assayer/server/logs
-    providedByPlugin.from(configurations.named("pluginLibraries"))
+    providedByPlugin.from(configurations.named("pluginLibraries"))   // your configuration for libraries: / PluginLoader
     configureDependencies = true              // add PaperMC repo and test dependencies
 }
 ```
