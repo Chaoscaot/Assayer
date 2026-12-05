@@ -91,16 +91,26 @@ fun Player.command(command: String) = receivePacket(ServerboundChatCommandPacket
  * empty list if the server sends none. Covers Brigadier suggestions, legacy `TabCompleter` and
  * `Command.tabComplete`, and `AsyncTabCompleteEvent`/`TabCompleteEvent` listeners.
  *
- * Don't run two of these for the same player at once: Paper drops the older request.
+ * Throws if another call for the same player is still waiting, because Paper drops the older
+ * request.
  */
 suspend fun Player.tabComplete(input: String): List<String> {
     check(tabCompleting.add(uniqueId)) { "$name is already waiting for tab completion" }
+    val watcher = object : Listener {}
+    try {
+        return requestTabCompletion(input, watcher)
+    } finally {
+        HandlerList.unregisterAll(watcher)
+        tabCompleting.remove(uniqueId)
+    }
+}
+
+private suspend fun Player.requestTabCompletion(input: String, watcher: Listener): List<String> {
     val buffer = "/" + input.removePrefix("/")
     val id = suggestionIds.incrementAndGet()
     // Paper answers asynchronously and sends nothing when there is nothing to suggest, so watch
     // the two events every request ends in to learn whether a reply packet is coming.
     val willReply = CompletableDeferred<Boolean>()
-    val watcher = object : Listener {}
     val pluginManager = org.bukkit.Bukkit.getPluginManager()
     pluginManager.registerEvent(AsyncTabCompleteEvent::class.java, watcher, EventPriority.MONITOR, { _, e ->
         e as AsyncTabCompleteEvent
@@ -113,14 +123,9 @@ suspend fun Player.tabComplete(input: String): List<String> {
         e as AsyncPlayerSendSuggestionsEvent
         if (e.player === this && e.buffer == buffer) willReply.complete(!e.isCancelled && !e.suggestions.isEmpty)
     }, runtime.plugin, false)
-    try {
-        receivePacket(ServerboundCommandSuggestionPacket(id, buffer))
-        return withTimeoutOrNull(10.seconds) { if (willReply.await()) awaitSuggestions(id) else emptyList() }
-            ?: error("$name got no tab-completion answer for $buffer within 10s (tab completion disabled or throttled?)")
-    } finally {
-        HandlerList.unregisterAll(watcher)
-        tabCompleting.remove(uniqueId)
-    }
+    receivePacket(ServerboundCommandSuggestionPacket(id, buffer))
+    return withTimeoutOrNull(10.seconds) { if (willReply.await()) awaitSuggestions(id) else emptyList() }
+        ?: error("$name got no tab-completion answer for $buffer within 10s (tab completion disabled or throttled?)")
 }
 
 private suspend fun Player.awaitSuggestions(id: Int): List<String> {
