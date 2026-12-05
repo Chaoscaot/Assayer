@@ -1,6 +1,8 @@
 package de.chaoscaot.assayer.gradle
 
 import org.gradle.api.DefaultTask
+import org.gradle.api.artifacts.component.ComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
@@ -10,6 +12,7 @@ import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
@@ -27,6 +30,10 @@ abstract class WriteHarnessConfig : DefaultTask() {
     @get:Input abstract val bundlerRepoDir: Property<String>
     @get:InputFiles @get:PathSensitive(PathSensitivity.ABSOLUTE) abstract val pluginJars: ConfigurableFileCollection
     @get:Classpath abstract val serverClasspath: ConfigurableFileCollection
+    /** The plugin under test, whose plugin.yml `libraries:` are removed from [serverClasspath]. */
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val descriptorJar: RegularFileProperty
+    @get:Input abstract val testRuntimeGraph: Property<ResolvedComponentResult>
+    @get:Internal abstract val testRuntimeArtifacts: ListProperty<Pair<ComponentIdentifier, File>>
     @get:Input abstract val jvmArgs: ListProperty<String>
     @get:Input abstract val serverArgs: ListProperty<String>
     /** Ordered root paths: later roots win. The test task tracks their contents. */
@@ -51,7 +58,9 @@ abstract class WriteHarnessConfig : DefaultTask() {
         p["serverDir"] = serverDir.get()
         p["bundlerRepoDir"] = bundlerRepoDir.get()
         p["pluginJars"] = pluginJars.files.joinToString(File.pathSeparator) { it.absolutePath }
-        p["serverClasspath"] = serverClasspath.files.filter { it.exists() }.joinToString(File.pathSeparator) { it.absolutePath }
+        val pluginLibraries = pluginLibraryComponents(descriptorJar.get().asFile, testRuntimeGraph.get())
+        val pluginLibraryFiles = testRuntimeArtifacts.get().filter { it.first in pluginLibraries }.map { it.second }.toSet()
+        p["serverClasspath"] = serverClasspath.files.filter { it.exists() && it !in pluginLibraryFiles }.joinToString(File.pathSeparator) { it.absolutePath }
         p["jvmArgs"] = jvmArgs.get().joinToString("\n")
         p["serverArgs"] = serverArgs.get().joinToString("\n")
         // All configured roots, existing or not: the engine checks them when the server starts, so a

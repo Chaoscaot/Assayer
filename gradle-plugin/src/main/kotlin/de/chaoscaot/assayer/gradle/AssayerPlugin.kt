@@ -106,19 +106,12 @@ class AssayerPlugin : Plugin<Project> {
 
         val sourceSets = project.extensions.getByType(SourceSetContainer::class.java)
         val mainRuntime = project.configurations.getByName("runtimeClasspath")
-        // Libraries the server loads for the plugin from its plugin.yml `libraries:` list.
-        val testRuntime = project.configurations.getByName("testRuntimeClasspath").incoming
-        val descriptorLibraries = project.files(
-            ext.pluginJar.zip(testRuntime.resolutionResult.rootComponent) { jar, root -> jar.asFile to root }
-                .zip(testRuntime.artifacts.resolvedArtifacts) { (jar, root), artifacts -> pluginLibraryFiles(jar, root, artifacts) },
-        )
         // Test classes, resources and test-only libraries; everything the plugin or server provides is removed.
         val serverClasspath: FileCollection = sourceSets.getByName("test").runtimeClasspath
             .minus(mainRuntime)
             .minus(serverProvided)
             .minus(sourceSets.getByName("main").output)
             .minus(ext.providedByPlugin)
-            .minus(descriptorLibraries)
             .minus(extraPluginJars)
             // Lenient: only used for subtraction, and anything it can't resolve can't be on the test classpath either.
             .minus(extraPluginRuntime.incoming.artifactView { it.lenient(true) }.files)
@@ -136,6 +129,11 @@ class AssayerPlugin : Plugin<Project> {
             )
             t.pluginJars.from(ext.pluginJar, ext.extraPlugins, extraPluginJars)
             t.serverClasspath.from(serverClasspath)
+            // The plugin.yml `libraries:` are read from the built jar when the task runs.
+            val testRuntime = project.configurations.getByName("testRuntimeClasspath").incoming
+            t.descriptorJar.set(ext.pluginJar)
+            t.testRuntimeGraph.set(testRuntime.resolutionResult.rootComponent)
+            t.testRuntimeArtifacts.set(testRuntime.artifacts.resolvedArtifacts.map { a -> a.map { it.id.componentIdentifier to it.file } })
             t.jvmArgs.set(ext.jvmArgs)
             t.serverArgs.set(ext.serverArgs)
             t.serverFiles.set(project.provider { ext.serverFiles.files.map { it.absolutePath } })

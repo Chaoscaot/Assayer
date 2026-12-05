@@ -15,10 +15,10 @@ internal object DuplicateClassHint {
         val name = generateSequence(failure) { it.cause?.takeIf { c -> c !== it } }.take(8).firstNotNullOfOrNull(::duplicateName)
             ?: return failure
         return AssertionError(
-            "$name is loaded twice: the tests have their own copy and a plugin has another. Tests share a " +
-                "plugin's copy only of libraries on its runtimeClasspath or in its plugin.yml `libraries:`. If the " +
-                "plugin loads this library another way (a PluginLoader, for example), add it to " +
-                "assayer { providedByPlugin.from(...) }. A plugin must not relocate kotlin or kotlinx.",
+            "$name exists in two classloaders. If the tests and the plugin each have their own copy of its " +
+                "library, add the library to assayer { providedByPlugin.from(...) }. Tests share the plugin's copy " +
+                "automatically only for libraries on its runtimeClasspath or in its plugin.yml `libraries:`; a " +
+                "PluginLoader's libraries need providedByPlugin.",
             failure,
         )
     }
