@@ -153,7 +153,7 @@ Pick the cheapest kind of test that proves the behaviour:
 | Speed | `benchmark(...)`, `measureTicks(...)` |
 
 The full DSL is in [reference.md](reference.md). Working examples of each style are in
-`../assayer/examples/demo-plugin/src/test/kotlin/`.
+[`examples/demo-plugin/src/test/kotlin/`](https://github.com/Chaoscaot/Assayer/tree/main/examples/demo-plugin/src/test/kotlin/de/chaoscaot/demo).
 
 ## 3. Run and read results
 
