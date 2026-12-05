@@ -149,8 +149,9 @@ Rules that keep specs correct:
   container ends; share values from it through a `lateinit var` in the spec body.
 - Build in-world things at `origin`, a loaded spot 128 blocks away from every other test's.
 - Code in a test or hook that throws fails it directly. Exceptions Bukkit catches and logs are
-  different: a listener or main-thread scheduled task that throws during a test or its
-  `beforeEach`/`afterEach` fails the test, but async tasks, plugin startup and anything during
+  different: a listener or synchronous Bukkit scheduler task (`runTask`, `runTaskLater`,
+  `runTaskTimer`) that throws during a test or its `beforeEach`/`afterEach` fails the test, but
+  async tasks, Paper's global region/region/entity schedulers, plugin startup and anything during
   `beforeAll`/`afterAll` do not. Assert the effect of those. Call `allowServerErrors()` only when
   the test provokes an error on purpose.
 
@@ -199,7 +200,7 @@ Common failure messages:
 | `Test timed out after 30s` | a wait never finished; raise `timeout =` only if the test is slow on purpose |
 | `The server stopped while tests were running` | crash, `System.exit`, out of memory, or Paper's watchdog after the main thread blocked (thread dump in `latest.log`) |
 | `server stopped responding (main thread blocked?)` | blocking call on the main thread |
-| `server logged an uncaught exception during the test` | a listener threw; the cause is attached |
+| `server logged an uncaught exception during the test` | a listener or Bukkit scheduler task threw; the cause is attached |
 
 Done when the spec covering your change is green and you have seen it fail without the change, or
 you can name why that was not possible.

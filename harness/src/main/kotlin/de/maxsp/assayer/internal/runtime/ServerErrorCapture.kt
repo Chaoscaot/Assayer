@@ -17,8 +17,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Collects uncaught exceptions that the server swallows while a test runs, so that a broken
  * listener or task does not let the test pass. Two sources:
  * - errors logged with a throwable, e.g. "Could not pass event" from a listener;
- * - exceptions thrown by tasks on the main-thread scheduler. Paper logs these only at WARN, so the
+ * - exceptions thrown by synchronous Bukkit scheduler tasks. Paper logs these only at WARN, so the
  *   log filter misses them; they are taken from the [ServerSchedulerException] Paper reports.
+ *   Async tasks and Paper's region/entity schedulers report no such event and are not caught.
  */
 internal class ServerErrorCapture :
     AbstractAppender("AssayerErrorCapture", null, null, true, Property.EMPTY_ARRAY),

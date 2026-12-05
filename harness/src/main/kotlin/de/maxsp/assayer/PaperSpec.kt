@@ -41,8 +41,8 @@ abstract class PaperSpec(body: ContainerScope.() -> Unit = {}) :
 
 /**
  * Common tag names; these are just conventions the docs use. Any other tag must be a valid JUnit
- * tag (not blank, no whitespace, ISO control characters or any of `, ( ) & | !`), or the engine
- * fails test discovery for the whole run.
+ * tag: after surrounding whitespace is stripped, not blank and free of whitespace, ISO control
+ * characters and `, ( ) & | !`. An invalid tag fails test discovery for the whole run.
  */
 object Tags {
     const val UNIT = "unit"

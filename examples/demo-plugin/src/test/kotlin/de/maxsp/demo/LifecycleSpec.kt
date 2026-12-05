@@ -40,8 +40,13 @@ class LifecycleSpec : PaperSpec({
 
     test("an exception in a scheduled task fails the test unless allowed") {
         allowServerErrors()
-        server.scheduler.runTask(plugin<DemoPlugin>(), Runnable { error("task boom") })
+        var ran = false
+        server.scheduler.runTask(plugin<DemoPlugin>(), Runnable {
+            ran = true
+            error("task boom")
+        })
         awaitTicks(3)
+        ran.shouldBeTrue()
     }
 
     context("hooks") {
