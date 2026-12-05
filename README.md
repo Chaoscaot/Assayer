@@ -345,10 +345,10 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
   never be enabled again in the same server. `restart()` only works for `plugin.yml` plugins.
 - **Libraries from a PluginLoader.** Libraries on your plugin's `runtimeClasspath` (Kotlin, for
   example) or in its `plugin.yml` `libraries:` list are left out of the harness jar so tests use the
-  plugin's copy. Assayer can't see what a `PluginLoader` adds; put those libraries in
-  `providedByPlugin`. Otherwise passing their types between test and plugin fails, and the failure
-  names the class that was loaded twice. Tests run against the library versions the server loads
-  for the plugin, not the ones on the test classpath.
+  plugin's copy. Assayer can't see what a `PluginLoader` adds, or the `libraries:` of other plugins
+  installed for the tests; put those libraries in `providedByPlugin`. Otherwise passing their types
+  between test and plugin fails, and the failure names the class that was loaded twice. Tests run
+  against the library versions the server loads for the plugin, not the ones on the test classpath.
 - **Gradle only.** Specs need the config the Gradle plugin writes. IntelliJ's "run test" works when
   it delegates to Gradle, which is the default.
 - **JUnit 6.** The engine uses JUnit Platform 6.1. Projects still on JUnit 5 need to upgrade.
