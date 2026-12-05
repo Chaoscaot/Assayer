@@ -60,9 +60,11 @@ dependencies {
 
 Packaging rules:
 
-- The plugin jar must carry its own runtime libraries: Shadow, a fat `jar` task like the demo's `build.gradle.kts`, or Paper's `libraries:` / `PluginLoader`. For the
-  last two, also add the libraries to `assayer { providedByPlugin.from(...) }`, or passing their
-  types between test and plugin fails with `ClassCastException`.
+- The plugin jar must carry its own runtime libraries: Shadow, a fat `jar` task like the demo's `build.gradle.kts`, or Paper's `libraries:` / `PluginLoader`. Assayer
+  reads your plugin's `plugin.yml` `libraries:` itself. For a `PluginLoader`, or the `libraries:` of
+  another plugin installed for the tests, add the libraries to
+  `assayer { providedByPlugin.from(...) }`, or passing their types between test and plugin fails
+  with a message that the class is loaded twice.
 - Assayer picks up `shadowJar` only for the `com.gradleup.shadow` plugin id. With another Shadow
   plugin set `pluginJar = tasks.named<Jar>("shadowJar").flatMap { it.archiveFile }`. Do not
   relocate `kotlin` or `kotlinx`; the harness needs them under their real names.

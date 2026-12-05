@@ -84,9 +84,10 @@ abstract class AssayerExtension {
     abstract val showServerOutput: Property<Boolean>
 
     /**
-     * Libraries your plugin provides at runtime that are not on its `runtimeClasspath`, e.g. Kotlin
-     * loaded through a PluginLoader. Tests then use the plugin's copy instead of loading a second
-     * one, which would break passing such types between tests and the plugin.
+     * Libraries your plugin provides at runtime that are neither on its `runtimeClasspath` nor in its
+     * `plugin.yml` `libraries:` list, e.g. Kotlin loaded through a PluginLoader. Tests then use the
+     * plugin's copy instead of loading a second one, which would break passing such types between
+     * tests and the plugin.
      */
     abstract val providedByPlugin: ConfigurableFileCollection
 

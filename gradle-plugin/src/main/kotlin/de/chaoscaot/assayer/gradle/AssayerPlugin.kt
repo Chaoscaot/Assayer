@@ -97,13 +97,11 @@ class AssayerPlugin : Plugin<Project> {
             t.description = "Downloads the Paper server used for tests"
             t.paperVersion.set(ext.paperVersion)
             t.paperBuild.set(ext.paperBuild)
-            t.outputFile.set(
-                project.layout.file(
-                    ext.paperVersion.zip(ext.paperBuild) { v, b ->
-                        project.gradle.gradleUserHomeDir.resolve("caches/assayer/paper/paper-$v-$b.jar")
-                    },
-                ),
+            val gradleUserHome = project.gradle.gradleUserHomeDir
+            t.cacheFile.set(
+                project.layout.file(ext.paperVersion.zip(ext.paperBuild) { v, b -> gradleUserHome.resolve("caches/assayer/paper/paper-$v-$b.jar") }),
             )
+            t.outputFile.set(project.layout.buildDirectory.file(ext.paperVersion.zip(ext.paperBuild) { v, b -> "assayer/paper-$v-$b.jar" }))
         }
 
         val sourceSets = project.extensions.getByType(SourceSetContainer::class.java)
@@ -131,6 +129,11 @@ class AssayerPlugin : Plugin<Project> {
             )
             t.pluginJars.from(ext.pluginJar, ext.extraPlugins, extraPluginJars)
             t.serverClasspath.from(serverClasspath)
+            // The plugin.yml `libraries:` are read from the built jar when the task runs.
+            val testRuntime = project.configurations.getByName("testRuntimeClasspath").incoming
+            t.descriptorJar.set(ext.pluginJar)
+            t.testRuntimeGraph.set(testRuntime.resolutionResult.rootComponent)
+            t.testRuntimeArtifacts.set(testRuntime.artifacts.resolvedArtifacts.map { a -> a.map { it.id.componentIdentifier to it.file } })
             t.jvmArgs.set(ext.jvmArgs)
             t.serverArgs.set(ext.serverArgs)
             t.serverFiles.set(project.provider { ext.serverFiles.files.map { it.absolutePath } })

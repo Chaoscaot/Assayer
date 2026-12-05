@@ -6,6 +6,11 @@ plugins {
     id("assayer.publish-gradle-plugin")
 }
 
+dependencies {
+    // Reads plugin.yml the way Paper does.
+    implementation("org.yaml:snakeyaml:2.6")
+}
+
 gradlePlugin {
     website = "https://github.com/Chaoscaot/Assayer"
     vcsUrl = "https://github.com/Chaoscaot/Assayer.git"

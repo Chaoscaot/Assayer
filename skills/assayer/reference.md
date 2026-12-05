@@ -173,7 +173,7 @@ assayer {
     startupTimeoutSeconds = 300L
     freshWorld = true                         // default: delete the world before each run
     showServerOutput = false                  // log is always in build/assayer/server/logs
-    providedByPlugin.from(configurations.named("pluginLibraries"))   // your configuration for libraries: / PluginLoader
+    providedByPlugin.from(configurations.named("pluginLibraries"))   // libraries your PluginLoader adds; plugin.yml libraries: are read automatically
     configureDependencies = true              // add PaperMC repo and test dependencies
 }
 ```
