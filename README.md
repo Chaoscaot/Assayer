@@ -195,9 +195,12 @@ connection and suspends until the client has seen it.
 
 ### Lifecycle and failure tests
 
-Config reloads, failure handling and hooks. If a listener throws while a test runs, Bukkit only
-logs it. The harness watches the server log and fails the test with that exception. Exceptions
-in scheduled tasks are logged as warnings and do not fail the test, so assert the task's effect. Call `allowServerErrors()` in tests that provoke errors on purpose.
+Config reloads, failure handling and hooks. If a listener or a synchronous Bukkit scheduler task
+(`runTask`, `runTaskLater`, `runTaskTimer`) throws while a test runs, Bukkit only logs it. The
+harness watches the server log and Paper's scheduler error reports and fails the test with that
+exception. Exceptions in async tasks and in Paper's global region, region and entity schedulers
+do not fail the test, so assert the task's effect. Call `allowServerErrors()` in tests that provoke
+errors on purpose.
 
 ### Performance tests
 
