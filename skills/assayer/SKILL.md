@@ -157,7 +157,7 @@ Pick the cheapest kind of test that proves the behaviour:
 |-----------|------------|
 | Pure logic, no Bukkit types | plain JUnit Jupiter test in the same source set, no server; needs `testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")` |
 | One class against real Bukkit objects | `PaperSpec` calling the class directly |
-| Commands, events, config, scheduler wired together | `console(...)`, `expectEvent`, `recordEvents`, `callEvent` |
+| Commands (Brigadier and `plugin.yml`/CommandMap ones alike), events, config, scheduler wired together | `console(...)`, `player.command(...)`, `player.tabComplete(...)`, `expectEvent`, `recordEvents`, `callEvent` |
 | What a player does and sees | `player()` plus client actions and received-packet accessors |
 | Speed | `benchmark(...)`, `measureTicks(...)` |
 

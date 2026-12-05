@@ -83,6 +83,7 @@ returns. Call them on the main thread (test bodies already are).
 | Call | Client action |
 |------|---------------|
 | `command("heal")` | types `/heal` (leading `/` optional) |
+| `tabComplete("warp ar")` | suspend; presses Tab after `/warp ar`, returns suggestions (empty if none); covers Brigadier, `TabCompleter` and tab-complete events |
 | `chat("hi")` | Bukkit's `Player.chat`, full chat pipeline |
 | `rightClick(block, face = UP, hand = HAND)` | use held item on block; must be in reach |
 | `rightClickAir(hand)` | use held item |
