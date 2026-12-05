@@ -8,7 +8,7 @@ Source of truth: `../assayer/harness/src/main/kotlin/de/maxsp/assayer/` (`PaperS
 
 ```kotlin
 class ShopSpec : PaperSpec({
-    tags(Tags.INTEGRATION)                     // UNIT, INTEGRATION, E2E, PERFORMANCE, SLOW, or any string
+    tags(Tags.INTEGRATION)                     // UNIT, INTEGRATION, E2E, PERFORMANCE, SLOW, or any valid JUnit tag ("player-join")
 
     beforeAll { }; afterAll { }                // once per container; own context, lives until the container ends
     beforeEach { }; afterEach { }              // around every nested test
@@ -114,7 +114,7 @@ returns. Call them on the main thread (test bodies already are).
 | `titles()`, `subtitles()` | title texts |
 | `sounds()` | sound keys, e.g. `minecraft:entity.experience_orb.pickup` |
 | `packets<T>()` | raw clientbound packets of type `T` (needs server internals, not on the test classpath by default) |
-| `receivedPackets()` | all clientbound packets |
+| `receivedPackets()` | all clientbound packets (needs server internals, not on the test classpath by default) |
 | `clearReceived()` | forget everything received so far |
 | `syncClient()` | wait until every packet sent so far arrived |
 | `kickReason` | disconnect-screen reason or null (not suspending) |

@@ -37,7 +37,7 @@ includeBuild("../assayer")
 
 ```kotlin
 plugins {
-    kotlin("jvm") version "2.4.20"   // an existing Kotlin plugin must be 2.3 or newer
+    kotlin("jvm") version "2.4.20"
     id("de.maxsp.assayer")
 }
 
@@ -50,19 +50,35 @@ assayer {
 }
 ```
 
+Use Kotlin 2.4.20 or newer, and kotlinx-coroutines 1.11.0 or newer if the plugin bundles it. An
+older copy in the plugin makes the tests load a second one, and passing Kotlin types between
+test and plugin fails. A JDK 25 must be installed. `jvmToolchain(25)` also compiles the plugin
+itself for Java 25; ask the user before raising it for a plugin that supports older servers.
+
 `acceptEula = true` accepts the Minecraft EULA on the user's behalf. Ask the user before you add
 it to their build. Without it every spec fails with an explanation.
 
 The plugin adds the harness, `paper-api` and the JUnit launcher to the test classpath. If the
-build forbids project repositories (`FAIL_ON_PROJECT_REPOS`), set `configureDependencies = false`
-and declare the PaperMC repository and those dependencies yourself.
+build forbids project repositories (`FAIL_ON_PROJECT_REPOS`), drop the `repositories {}` block,
+add Maven Central and `https://repo.papermc.io/repository/maven-public/` to the settings
+repositories, set `configureDependencies = false` and declare:
+
+```kotlin
+dependencies {
+    testImplementation("de.maxsp.assayer:harness:0.1.0-SNAPSHOT")
+    testImplementation("io.papermc.paper:paper-api:26.3.build.273-stable")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
+}
+```
 
 Packaging rules:
 
-- The plugin jar must carry its own runtime libraries: Shadow (picked up automatically), a fat
-  `jar` task like the demo's `build.gradle.kts`, or Paper's `libraries:` / `PluginLoader`. For the
+- The plugin jar must carry its own runtime libraries: Shadow, a fat `jar` task like the demo's `build.gradle.kts`, or Paper's `libraries:` / `PluginLoader`. For the
   last two, also add the libraries to `assayer { providedByPlugin.from(...) }`, or passing their
   types between test and plugin fails with `ClassCastException`.
+- Assayer picks up `shadowJar` only for the `com.gradleup.shadow` plugin id. With another Shadow
+  plugin set `pluginJar = tasks.named<Jar>("shadowJar").flatMap { it.archiveFile }`. Do not
+  relocate `kotlin` or `kotlinx`; the harness needs them under their real names.
 - A Java plugin that does not bundle Kotlin: add `kotlin.stdlib.default.dependency=false` to
   `gradle.properties`. Otherwise Assayer expects the plugin jar to provide the Kotlin stdlib and
   the harness fails to load.
@@ -107,7 +123,9 @@ is missing.
 Rules that keep specs correct:
 
 - The constructor block runs twice: once in the Gradle JVM for discovery (no server there) and
-  once in the server. Call Bukkit and plugin code only inside `test {}` and hooks.
+  once in the server. Call Bukkit and plugin code only inside `test {}` and hooks. Test names,
+  group names and `withData` rows must come out identical both times, or a test is skipped
+  without being reported.
 - Test bodies run on the server main thread and may suspend. A blocking wait (`Thread.sleep`,
   `future.get()`) freezes the server; put blocking I/O inside `async { }`.
 - Player actions (`command`, `click`, `rightClick`, ...) return after the server processed the
@@ -119,15 +137,17 @@ Rules that keep specs correct:
 - Get the live plugin with `plugin<MyPlugin>()`. It is the same instance the server loaded.
 - `player { op = true; gameMode = ...; permission(...); location = ... }` applies after the join.
   Join listeners see a plain player. `op` is saved in `ops.json` and survives into later tests and
-  runs for the same name, so use unnamed players or `onCleanup { player.isOp = false }`.
+  runs, and generated names (`Tester1`, ...) repeat every run. Prefer `permission(...)`; when you
+  need op, add `onCleanup { player.isOp = false }`.
 - Each test gets a fresh context. Players, spawned entities, listeners, recorders and blocks set
   with `setBlock` are removed when the test ends (`setBlock` restores block data only, not chest
   contents or sign text). Restore anything else you change with `onCleanup { }`.
 - `beforeEach` shares the test's context. `beforeAll` has its own context that lives until the
   container ends; share values from it through a `lateinit var` in the spec body.
 - Build in-world things at `origin`, a loaded spot 128 blocks away from every other test's.
-- A listener that throws fails the test (exceptions logged at ERROR). Bukkit logs exceptions in
-  scheduled tasks at WARNING, which does not fail the test, so assert the task's effect. Call
+- A listener that throws during a test or its `beforeEach`/`afterEach` fails the test (exceptions
+  logged at ERROR). Exceptions in scheduled tasks (logged at WARNING), at plugin startup and in
+  `beforeAll`/`afterAll` do not, so assert the task's effect and check `plugin<MyPlugin>().isEnabled`. Call
   `allowServerErrors()` only when the test provokes an error on purpose.
 
 Pick the cheapest kind of test that proves the behaviour:
@@ -169,8 +189,10 @@ Common failure messages:
 | Message | Cause |
 |---------|-------|
 | `ServerCrashedException` on every spec | server did not start or the harness plugin did not load; read `assayer-server.log` (missing dependency plugin, bad plugin descriptor, `onEnable` threw, missing Kotlin stdlib) |
+| Gradle: `TestEngine with ID 'assayer' failed to discover tests` | discovery itself broke, e.g. a tag that is not a valid JUnit tag (spaces); rerun with `--stacktrace` |
 | one failure named after the spec class | the constructor threw during discovery: Bukkit call outside `test {}`, `Duplicate name`, no no-arg constructor |
 | `Test timed out after 30s` | a wait never finished; raise `timeout =` only if the test is slow on purpose |
+| `The server stopped while tests were running` | crash, `System.exit`, out of memory, or Paper's watchdog after the main thread blocked (thread dump in `latest.log`) |
 | `server stopped responding (main thread blocked?)` | blocking call on the main thread |
 | `server logged an uncaught exception during the test` | a listener threw; the cause is attached |
 
@@ -179,7 +201,13 @@ you can name why that was not possible.
 
 ## Limits to plan around
 
-- One server per run. Specs run one after another; world changes persist between tests.
+- One server per run. Specs run one after another; world changes persist between tests. Keep
+  Gradle's `maxParallelForks` at 1 and do not start two test runs of one project at once; they
+  share `build/assayer/server`.
+- The world is reset every run, but the rest of `build/assayer/server` is not: plugin data
+  folders (saved `config.yml`, databases), `ops.json` and ban lists survive. After changing a
+  default config, or when an earlier run's state could leak in, delete
+  `build/assayer/server/plugins/<PluginName>` or run `./gradlew clean`.
 - Paper plugins (`paper-plugin.yml`) cannot be disabled and re-enabled in the same server.
   `restart(plugin)` only works for `plugin.yml` plugins. Test `onDisable` logic by calling the
   code it calls.
