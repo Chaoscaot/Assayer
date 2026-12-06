@@ -82,6 +82,7 @@ internal class ServerLaunch private constructor(
         paper?.nativeAccess?.let { add("--enable-native-access=$it") }
         add("-Dassayer.port=$port")
         add("-Dassayer.enginePid=${ProcessHandle.current().pid()}")
+        if (config.fastForwardTicks) add("-Dassayer.fastForwardTicks=true")
         config.bundlerRepoDir?.let { add("-DbundlerRepoDir=${it.absolutePath}") }
         add("-Dpaper.disableStartupVersionCheck=true")
         // A world template from before 26.1 is migrated on every run; skip Paper's 30 s warning delay.

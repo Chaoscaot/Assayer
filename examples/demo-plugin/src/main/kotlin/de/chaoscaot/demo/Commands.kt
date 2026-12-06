@@ -7,6 +7,7 @@ import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.title.Title
 import org.bukkit.Bukkit
 import org.bukkit.attribute.Attribute
+import org.bukkit.command.ConsoleCommandSender
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import java.time.Duration
@@ -16,6 +17,10 @@ class GreetCommand : BasicCommand {
         val target = args.firstOrNull()?.let { Bukkit.getPlayerExact(it) }
         if (args.isNotEmpty() && target == null) {
             source.sender.sendMessage(Component.text("Player ${args[0]} is not online", NamedTextColor.RED))
+            return
+        }
+        if (target == null && source.sender is ConsoleCommandSender) {
+            source.sender.sendMessage(Component.text("Hello, console!", NamedTextColor.GOLD))
             return
         }
         val name = target?.name ?: source.sender.name

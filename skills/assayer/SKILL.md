@@ -208,6 +208,10 @@ you can name why that was not possible.
   run at a time. A server crash names its log file. Otherwise, to find which server ran a spec,
   search the newest `latest.log` files for its test player names or messages; older ones may be
   left from earlier runs, newer ones from a run going on at the same time.
+- With `fastForwardTicks = true`, ticks run back to back while a test waits for them. Tick counts
+  stay right, but each tick takes about 1 ms: async work and anything on the clock gets far less
+  time per tick. After async work, wait with `eventually`/`awaitCondition`, never a fixed
+  `awaitTicks(n)`; tests that measure real time against ticks need the option off.
 - The world is reset every run (with `freshWorld`, the default), but the rest of each
   `build/assayer/server*` directory is not: plugin data folders (saved `config.yml`, databases),
   `ops.json` and ban lists survive, and with `freshWorld = false` the world too. A run may land in
@@ -223,7 +227,9 @@ you can name why that was not possible.
 - Paper plugins (`paper-plugin.yml`) cannot be disabled and re-enabled in the same server.
   `restart(plugin)` only works for `plugin.yml` plugins. Test `onDisable` logic by calling the
   code it calls.
-- `console("cmd")` uses a sender with console permissions that is not a `ConsoleCommandSender`.
+- `console("cmd")` runs as the real `ConsoleCommandSender` and captures what the console prints
+  during the call (including `Bukkit.broadcast` messages) as plain text: no colours, nothing sent
+  later or from another thread.
 - Raw packet access (`packets<T>()`, `receivePacket`) needs server internals, which are not on the
   test classpath. Use the typed accessors.
 - Another Minecraft version needs a matching Assayer release. Other builds of 26.3 probably work.

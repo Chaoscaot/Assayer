@@ -28,6 +28,7 @@ internal data class HarnessConfig(
     val showServerOutput: Boolean,
     val eulaAccepted: Boolean,
     val parallelServers: Int,
+    val fastForwardTicks: Boolean,
 ) {
     companion object {
         fun load(): HarnessConfig {
@@ -60,6 +61,7 @@ internal data class HarnessConfig(
                 showServerOutput = p.getProperty("showServerOutput", "false").toBoolean(),
                 eulaAccepted = p.getProperty("eula", "false").toBoolean(),
                 parallelServers = p.getProperty("parallelServers", "1").toInt(),
+                fastForwardTicks = p.getProperty("fastForwardTicks", "false").toBoolean(),
             )
         }
 

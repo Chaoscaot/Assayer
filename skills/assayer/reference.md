@@ -38,11 +38,11 @@ Test names must be unique within their container.
 | `player(name) { ... }` | join a fake client, wait until loaded, fail if denied |
 | `join(name) { ... }` | returns `JoinResult.Joined(player)` or `JoinResult.Denied(reason)` |
 | `players` | players this test created that are still online |
-| `awaitTicks(n)`, `nextTick()` | suspend while the server ticks |
+| `awaitTicks(n)`, `nextTick()` | suspend while the server ticks (back to back with `fastForwardTicks`) |
 | `awaitCondition(timeout = 5.seconds, message) { bool }` | poll once per tick |
 | `eventually(timeout = 5.seconds) { assertions }` | retry every tick until no `AssertionError`/`IllegalStateException` |
 | `async { }` | run blocking work off the main thread, resume on it |
-| `console("cmd")` | run with console permissions (not a `ConsoleCommandSender`); `CommandResult(success, messages)`, `.output` is plain text |
+| `console("cmd")` | run as the real console sender (`server.consoleSender`); `CommandResult(success, messages)` holds what the console printed during the call, as plain text; `.output` joins it |
 | `callEvent(event)` | fire through the plugin manager, returns the event |
 | `listen<E>(priority) { e -> }` | temporary listener |
 | `recordEvents<E>(priority, filter)` | `EventRecorder<E>` until the test ends |
@@ -174,6 +174,7 @@ assayer {
     freshWorld = true                         // default: delete the world before each run
     showServerOutput = false                  // log is always in build/assayer/server*/logs
     parallelServers = 2                       // default: 1; each server is a JVM with jvmArgs; maxParallelForks works too
+    fastForwardTicks = true                   // default: false; ticks run back to back while a test waits for them
     providedByPlugin.from(configurations.named("pluginLibraries"))   // libraries your PluginLoader adds; plugin.yml libraries: are read automatically
     configureDependencies = true              // add PaperMC repo and test dependencies
 }

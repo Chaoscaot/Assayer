@@ -9,6 +9,7 @@ import de.chaoscaot.assayer.lastMessage
 import de.chaoscaot.assayer.messages
 import de.chaoscaot.assayer.leftClick
 import de.chaoscaot.assayer.shouldBe
+import de.chaoscaot.assayer.shouldBeLessThan
 import de.chaoscaot.assayer.shouldBeType
 import de.chaoscaot.assayer.shouldContainItem
 import de.chaoscaot.assayer.shouldContainMessage
@@ -57,6 +58,13 @@ class WorldSpec : PaperSpec({
         awaitTicks(70)
         player.titles().map { it.plainText() } shouldBe listOf("3", "2", "1")
         player.actionBars().last().plainText() shouldBe "Go!"
+    }
+
+    test("awaited ticks are fast-forwarded") {
+        // The demo sets fastForwardTicks; 100 ticks take 5 s at normal speed.
+        val start = kotlin.time.TimeSource.Monotonic.markNow()
+        awaitTicks(100)
+        start.elapsedNow() shouldBeLessThan kotlin.time.Duration.parse("2s")
     }
 
     test("eventually waits for asynchronous effects") {
