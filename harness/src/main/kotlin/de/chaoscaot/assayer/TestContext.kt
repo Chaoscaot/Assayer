@@ -5,6 +5,7 @@ import de.chaoscaot.assayer.internal.client.FakeClient
 import de.chaoscaot.assayer.internal.client.KickedException
 import de.chaoscaot.assayer.internal.runtime.FastTicks
 import de.chaoscaot.assayer.internal.runtime.HarnessRuntime
+import de.chaoscaot.assayer.internal.runtime.captureConsole
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -255,12 +256,14 @@ class TestContext internal constructor(
 
     // ---- commands ----
 
-    /** Runs a command as the console and captures its feedback. */
+    /**
+     * Runs a command as the real console sender (`server.consoleSender`) and captures what the
+     * console prints while it runs: messages sent to the console sender and vanilla command
+     * feedback, as plain text. Messages sent later, or from another thread, are not captured.
+     */
     fun console(command: String): CommandResult {
-        val messages = mutableListOf<Component>()
-        val sender = server.createCommandSender { messages += it }
-        val success = server.dispatchCommand(sender, command.removePrefix("/"))
-        return CommandResult(success, messages)
+        val (success, lines) = captureConsole { server.dispatchCommand(server.consoleSender, command.removePrefix("/")) }
+        return CommandResult(success, lines.map { Component.text(it) })
     }
 
     // ---- world ----

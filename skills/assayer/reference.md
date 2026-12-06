@@ -42,7 +42,7 @@ Test names must be unique within their container.
 | `awaitCondition(timeout = 5.seconds, message) { bool }` | poll once per tick |
 | `eventually(timeout = 5.seconds) { assertions }` | retry every tick until no `AssertionError`/`IllegalStateException` |
 | `async { }` | run blocking work off the main thread, resume on it |
-| `console("cmd")` | run with console permissions (not a `ConsoleCommandSender`); `CommandResult(success, messages)`, `.output` is plain text |
+| `console("cmd")` | run as the real console sender (`server.consoleSender`); `CommandResult(success, messages)` holds what the console printed during the call, as plain text; `.output` joins it |
 | `callEvent(event)` | fire through the plugin manager, returns the event |
 | `listen<E>(priority) { e -> }` | temporary listener |
 | `recordEvents<E>(priority, filter)` | `EventRecorder<E>` until the test ends |
