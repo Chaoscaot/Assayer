@@ -50,7 +50,7 @@ class HarnessPlugin : JavaPlugin() {
                 try {
                     TestRunner(runtime, channel, errors).run()?.let { resume ->
                         // The engine starts the next server once this one has shut down.
-                        channel.restart(resume.className, resume.segment)
+                        channel.restart(resume)
                         restarting = true
                     }
                 } catch (t: Throwable) {

@@ -239,7 +239,10 @@ class RestartSpec : PaperSpec({
 
 Each restart costs a server start (about 5 seconds). Values kept in the spec body don't survive it,
 only the server's files do. The spec's own `beforeAll` and `afterAll` run again on each server. A
-run that selects only the tests on one side of a restart skips it.
+run that selects only the tests on one side of a restart skips it. Tests after a restart usually
+depend on the ones before it, so run the whole spec. If a plugin isn't enabled again after the
+restart, for example because its `onEnable` threw, the rest of the spec fails; errors in `onDisable`
+only show in the server log.
 
 ### Performance tests
 
@@ -406,7 +409,8 @@ libraries are cached in `~/.gradle/caches/assayer`, so only the first run downlo
 By default one server runs every spec in discovery order. Set `parallelServers` above 1 and that
 many servers start at once and take specs from a shared queue, slowest first by the previous
 run's timings (`build/assayer/spec-durations.properties`). A spec runs on one server from start to
-end, so its tests still run in order. Specs on different servers share nothing, which also means:
+end, so its tests still run in order; `restartServer()` starts that server's JVM again in the same
+directory. Specs on different servers share nothing, which also means:
 
 - Every server is its own JVM with `jvmArgs`, so plan memory for all of them.
 - Fixed ports collide: RCON, Query and plugin web servers or Votifier can't be shared. Leave
@@ -481,7 +485,7 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
 - **No disabling and re-enabling a plugin in place.** Paper closes a plugin's class loader when it
   disables it, for `paper-plugin.yml` and `plugin.yml` plugins alike, so neither the plugin nor the
   tests can load its classes afterwards and Paper can't load it again either. `restart(plugin)`
-  therefore always fails. Use `restartServer()` between two tests instead, which costs a server
+  therefore always fails, and Kotlin code calling it doesn't compile. Use `restartServer()` between two tests instead, which costs a server
   start (see [Lifecycle and failure tests](#lifecycle-and-failure-tests)).
 - **Libraries from a PluginLoader.** Libraries on your plugin's `runtimeClasspath` (Kotlin, for
   example) or in its `plugin.yml` `libraries:` list are left out of the harness jar so tests use the

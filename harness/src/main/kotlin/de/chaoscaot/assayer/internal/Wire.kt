@@ -21,12 +21,16 @@ internal object Wire {
     const val NEXT = 7
     /**
      * The server stops for `restartServer()`; the next server resumes the spec (class name) at
-     * the segment (int) that follows. Sent instead of [DONE].
+     * the segment (int) that follows, with the test index and player count (ints) it reached so
+     * origins and generated names don't repeat. Sent instead of [DONE].
      */
     const val RESTART = 8
 
     // engine -> runtime
-    /** A spec to run: class name, segment to start at (0 unless resumed after a restart), test paths. */
+    /**
+     * A spec to run: class name, segment to start at (0 unless resumed after a restart), test
+     * index and player count to continue from (used when resumed), test paths.
+     */
     const val SPEC = 100
     const val END = 101
 

@@ -9,14 +9,21 @@ import de.chaoscaot.assayer.TestNode
 import de.chaoscaot.assayer.internal.RemoteFailure
 import de.chaoscaot.assayer.internal.Wire
 import kotlinx.coroutines.TimeoutCancellationException
+import org.bukkit.Bukkit
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-internal data class SpecSelection(val className: String, val segment: Int, val testPaths: List<List<String>>)
+internal data class SpecSelection(
+    val className: String,
+    val segment: Int,
+    val testIndex: Int,
+    val playerCount: Int,
+    val testPaths: List<List<String>>,
+)
 
-/** Where the next server picks up after `restartServer()`. */
-internal data class Resume(val className: String, val segment: Int)
+/** Where the next server picks up after `restartServer()`, and the counters it continues. */
+internal data class Resume(val className: String, val segment: Int, val testIndex: Int, val playerCount: Int)
 
 /** Executes selected tests on the main thread, depth first, reporting each node over [channel]. */
 internal class TestRunner(
@@ -30,7 +37,7 @@ internal class TestRunner(
     suspend fun run(): Resume? {
         while (true) {
             val selection = channel.next() ?: return null
-            runSpec(selection)?.let { return Resume(selection.className, it) }
+            runSpec(selection)?.let { return Resume(selection.className, it, testIndex, TestContext.playerCounter.get()) }
         }
     }
 
@@ -38,6 +45,11 @@ internal class TestRunner(
     private suspend fun runSpec(selection: SpecSelection): Int? {
         val specPath = listOf(selection.className)
         val resumed = selection.segment > 0
+        if (resumed) {
+            // The world carries over, so origins and generated player names continue instead of repeating.
+            testIndex = selection.testIndex
+            TestContext.playerCounter.set(selection.playerCount)
+        }
         val spec = try {
             Class.forName(selection.className, true, javaClass.classLoader).getDeclaredConstructor().newInstance() as PaperSpec
         } catch (t: Throwable) {
@@ -48,7 +60,23 @@ internal class TestRunner(
         val selected = selection.testPaths.toSet()
         // Restarts only between segments that have selected tests, so a filtered run doesn't restart for nothing.
         val segments = spec.root.segments().filter { part -> part.any { isSelected(listOf(it.name), selected) } }
-        val index = selection.segment.coerceAtMost(segments.lastIndex.coerceAtLeast(0))
+        val index = selection.segment
+        if (resumed && index > segments.lastIndex) {
+            channel.finished(specPath, Wire.STATUS_FAILED, IllegalStateException(
+                "The spec has fewer restartServer() calls on the restarted server; register tests and restarts the same way every time",
+            ))
+            return null
+        }
+        if (resumed) {
+            // onEnable failing makes Paper disable the plugin; tests would otherwise see a half-started plugin.
+            val disabled = Bukkit.getPluginManager().plugins.filter { !it.isEnabled }.map { it.name }
+            if (disabled.isNotEmpty()) {
+                channel.finished(specPath, Wire.STATUS_FAILED, AssertionError(
+                    "Plugins $disabled are not enabled after restartServer(); see the server log for the error",
+                ))
+                return null
+            }
+        }
         val last = index >= segments.lastIndex
         val finished = runContainer(
             spec.root, specPath, emptyList(), selected,

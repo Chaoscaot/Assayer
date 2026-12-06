@@ -82,7 +82,7 @@ class TestContext internal constructor(
      * server. Call `restartServer()` between two tests in the spec instead.
      */
     @Deprecated(RESTART_MESSAGE, level = DeprecationLevel.ERROR)
-    @Suppress("UNUSED_PARAMETER", "RedundantSuspendModifier")
+    @Suppress("RedundantSuspendModifier")
     suspend fun restart(plugin: Plugin): Unit = fail("restart(${plugin.name}): $RESTART_MESSAGE")
 
     // ---- players ----
@@ -374,7 +374,8 @@ class TestContext internal constructor(
     private fun nextPlayerName(): String = "Tester${playerCounter.incrementAndGet()}"
 
     companion object {
-        private val playerCounter = AtomicInteger()
+        /** Numbers generated player names; carried over a `restartServer()` so names don't repeat. */
+        internal val playerCounter = AtomicInteger()
     }
 }
 
