@@ -62,6 +62,7 @@ internal class TestRunner(
             }
         }
         failure = failure.merge(runHooks(ctx, node.afterAll, 60.seconds)).merge(ctx.runCleanups())
+        FastTicks.reset()
         channel.finished(path, if (failure == null) Wire.STATUS_SUCCESSFUL else Wire.STATUS_FAILED, failure)
     }
 
@@ -87,6 +88,7 @@ internal class TestRunner(
         }
         for (c in chain.reversed()) failure = failure.merge(runHooks(ctx, c.afterEach, 30.seconds))
         failure = failure.merge(ctx.runCleanups())
+        FastTicks.reset()
         errors.active = false
         val serverErrors = errors.drain()
         if (failure == null && serverErrors.isNotEmpty() && !ctx.serverErrorsAllowed) {

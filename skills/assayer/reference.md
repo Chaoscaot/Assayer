@@ -38,7 +38,7 @@ Test names must be unique within their container.
 | `player(name) { ... }` | join a fake client, wait until loaded, fail if denied |
 | `join(name) { ... }` | returns `JoinResult.Joined(player)` or `JoinResult.Denied(reason)` |
 | `players` | players this test created that are still online |
-| `awaitTicks(n)`, `nextTick()` | suspend while the server ticks |
+| `awaitTicks(n)`, `nextTick()` | suspend while the server ticks (back to back with `fastForwardTicks`) |
 | `awaitCondition(timeout = 5.seconds, message) { bool }` | poll once per tick |
 | `eventually(timeout = 5.seconds) { assertions }` | retry every tick until no `AssertionError`/`IllegalStateException` |
 | `async { }` | run blocking work off the main thread, resume on it |
@@ -174,6 +174,7 @@ assayer {
     freshWorld = true                         // default: delete the world before each run
     showServerOutput = false                  // log is always in build/assayer/server/logs
     parallelServers = 2                       // default: 1; each server is a JVM with jvmArgs
+    fastForwardTicks = true                   // default: false; ticks run back to back while a test waits for them
     providedByPlugin.from(configurations.named("pluginLibraries"))   // libraries your PluginLoader adds; plugin.yml libraries: are read automatically
     configureDependencies = true              // add PaperMC repo and test dependencies
 }

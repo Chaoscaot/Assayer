@@ -204,6 +204,10 @@ you can name why that was not possible.
   depend on another. To find which server ran a spec, search the `latest.log` files for its test
   player names or messages. Keep Gradle's `maxParallelForks` at 1 and do not start two test runs
   of one project at once; they share `build/assayer/server*`.
+- With `fastForwardTicks = true`, ticks run back to back while a test waits for them. Tick counts
+  stay right, but each tick takes about 1 ms: async work and anything on the clock gets far less
+  time per tick. After async work, wait with `eventually`/`awaitCondition`, never a fixed
+  `awaitTicks(n)`; tests that measure real time against ticks need the option off.
 - The world is reset every run, but the rest of `build/assayer/server` is not: plugin data
   folders (saved `config.yml`, databases), `ops.json` and ban lists survive. Put configs the tests
   rely on in `src/test/server` (same layout as the server directory, e.g.

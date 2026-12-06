@@ -14,4 +14,5 @@ proof their plugin code works.
 
 The harness compiles against Paper server internals for one build, set in
 `build-logic/src/main/kotlin/PaperTarget.kt`. Changing that build means re-checking the fake
-client in `harness/src/main/kotlin/de/chaoscaot/assayer/internal/client/`.
+client in `harness/src/main/kotlin/de/chaoscaot/assayer/internal/client/` and the reflected fields
+in `harness/src/main/kotlin/de/chaoscaot/assayer/internal/runtime/FastTicks.kt`.

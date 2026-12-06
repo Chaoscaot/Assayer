@@ -3,6 +3,7 @@ package de.chaoscaot.assayer
 import com.destroystokyo.paper.event.server.ServerTickEndEvent
 import de.chaoscaot.assayer.internal.client.FakeClient
 import de.chaoscaot.assayer.internal.client.KickedException
+import de.chaoscaot.assayer.internal.runtime.FastTicks
 import de.chaoscaot.assayer.internal.runtime.HarnessRuntime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -103,8 +104,11 @@ class TestContext internal constructor(
         }
     }
 
-    /** Like [player], but returns a [JoinResult] so tests can assert that a join is denied. */
-    suspend fun join(name: String = nextPlayerName(), configure: PlayerOptions.() -> Unit = {}): JoinResult {
+    /**
+     * Like [player], but returns a [JoinResult] so tests can assert that a join is denied. Runs at
+     * normal tick speed even inside a fast wait: the server times the loading client out in ticks.
+     */
+    suspend fun join(name: String = nextPlayerName(), configure: PlayerOptions.() -> Unit = {}): JoinResult = FastTicks.normal {
         val options = PlayerOptions().apply(configure)
         if (!options.keepPlayerData) deletePlayerData(FakeClient.offlineUuid(name))
         val client = FakeClient(name, FakeClient.information(options.locale))
@@ -145,19 +149,21 @@ class TestContext internal constructor(
     // ---- time ----
 
     /** Suspends while the server runs [ticks] ticks. */
-    suspend fun awaitTicks(ticks: Int) = de.chaoscaot.assayer.internal.runtime.awaitTicks(runtime.plugin, ticks.toLong())
+    suspend fun awaitTicks(ticks: Int) = FastTicks.fast { de.chaoscaot.assayer.internal.runtime.awaitTicks(runtime.plugin, ticks.toLong()) }
 
     suspend fun nextTick() = awaitTicks(1)
 
     /** Suspends until [condition] is true, checking once per tick. */
     suspend fun awaitCondition(timeout: Duration = 5.seconds, message: String = "condition", condition: () -> Boolean) {
-        withTimeoutOrNull(timeout) {
-            while (!condition()) nextTick()
+        FastTicks.fast {
+            withTimeoutOrNull(timeout) {
+                while (!condition()) nextTick()
+            }
         } ?: fail("timed out after $timeout waiting for $message")
     }
 
     /** Retries [block] every tick until it stops throwing, then returns its result. */
-    suspend fun <T> eventually(timeout: Duration = 5.seconds, block: suspend () -> T): T {
+    suspend fun <T> eventually(timeout: Duration = 5.seconds, block: suspend () -> T): T = FastTicks.fast {
         val mark = TimeSource.Monotonic.markNow()
         var last: Throwable? = null
         while (mark.elapsedNow() < timeout) {
@@ -308,7 +314,8 @@ class TestContext internal constructor(
     }
 
     /** Measures the server's tick durations over the next [ticks] ticks (MSPT). */
-    suspend fun measureTicks(ticks: Int = 100, during: suspend () -> Unit = {}): TickStats {
+    suspend fun measureTicks(ticks: Int = 100, during: suspend () -> Unit = {}): TickStats = FastTicks.normal {
+        // At normal speed, so the ticks measured are the ones the server runs in production.
         val durations = mutableListOf<Double>()
         val listener = listen<ServerTickEndEvent>(EventPriority.MONITOR) { durations += it.tickDuration }
         during()
