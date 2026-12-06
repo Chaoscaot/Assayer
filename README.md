@@ -410,8 +410,9 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
 - **Gradle builds only.** Specs need the config the Gradle plugin writes to
   `build/assayer/config.properties`, so Maven projects can't use Assayer. Other test runners, such
   as IntelliJ with "Run tests using: IntelliJ IDEA", work after `./gradlew assayerConfig`: the
-  engine finds that file above the spec classes or the working directory, within the spec's Gradle
-  project, or reads `-Dassayer.config=<path>`. The server runs the plugin jar and test classes of
+  engine finds that file above the spec classes, within their Gradle project (above the working
+  directory when IntelliJ puts the classes in the build's own `out/`), or reads
+  `-Dassayer.config=<path>`. The server runs the plugin jar and test classes of
   that Gradle run, so add the `assayerConfig` task to the run configuration's "Before launch" list.
   Without it, a found config older than a spec class gets a warning, and tests the server's copy
   of the spec lacks are skipped.

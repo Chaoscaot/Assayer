@@ -42,24 +42,31 @@ internal object ConfigFinder {
 
     /**
      * One search per spec location, and one from the working directory (the module, by default) when
-     * all of those reached the build's root without a config: then the classes sit outside every
-     * project, as in IntelliJ's project-level `out/`. Only a config inside that build counts.
+     * every spec class sits in IntelliJ's project-level output (`<build root>/out`), outside every
+     * project. Only a config of that same build counts.
      */
     private fun search(specs: Collection<Class<*>>): Pair<List<Search>, Search?> {
         val fromSpecs = specs.mapNotNull(::location).map(::search)
         if (fromSpecs.any { it.config != null }) return fromSpecs to null
-        val roots = fromSpecs.mapNotNull { it.stoppedAt }
-        if (roots.any { root -> SETTINGS.none { File(root, it).isFile } }) return fromSpecs to null
+        val root = fromSpecs.map { it.stoppedAt }.distinct().singleOrNull()
+        val sharedOutput = root != null && isBuildRoot(root) && fromSpecs.all { it.start.startsWith(File(root, "out")) }
+        if (fromSpecs.isNotEmpty() && !sharedOutput) return fromSpecs to null
         val fromWorkingDir = search(File(System.getProperty("user.dir")))
-        val inBuild = fromWorkingDir.config?.let { config -> roots.all { config.startsWith(it) } } ?: true
-        return fromSpecs to if (inBuild) fromWorkingDir else Search(fromWorkingDir.start, null, null)
+        val sameBuild = root == null || fromWorkingDir.config?.let { buildRoot(it) == root } ?: true
+        return fromSpecs to if (sameBuild) fromWorkingDir else Search(fromWorkingDir.start, null, null)
     }
 
-    private fun location(cls: Class<*>): File? =
-        runCatching { File(cls.protectionDomain.codeSource.location.toURI()) }.getOrNull()
+    private fun isBuildRoot(dir: File) = SETTINGS.any { File(dir, it).isFile }
 
-    private fun search(start: File): Search {
-        var dir: File? = start.absoluteFile
+    private fun buildRoot(file: File): File? = generateSequence(file.parentFile) { it.parentFile }.firstOrNull(::isBuildRoot)
+
+    private fun location(cls: Class<*>): File? =
+        runCatching { File(cls.protectionDomain.codeSource.location.toURI()).canonicalFile }.getOrNull()
+
+    private fun search(from: File): Search {
+        // Canonical, so paths through symlinks (/home -> /var/home) still compare equal.
+        val start = from.canonicalFile
+        var dir: File? = start
         while (dir != null) {
             File(dir, CONFIG).takeIf { it.isFile }?.let { return Search(start, it, null) }
             if (PROJECT_FILES.any { File(dir, it).isFile }) return Search(start, null, dir)
