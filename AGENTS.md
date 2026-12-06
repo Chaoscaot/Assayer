@@ -10,9 +10,7 @@ proof their plugin code works.
   `cd examples/demo-plugin && ./gradlew test` runs the demo suite against a real server, and
   `cd examples/monorepo && ./gradlew test` the multi-project example. Run both
   before you finish. A change to the DSL updates `skills/assayer/` in the same
-  commit. The examples' `gradlew` scripts run the root one with their own `gradle/wrapper`: upgrade
-  the wrapper at the root and copy `gradle/wrapper/*` into both examples; never run the `wrapper`
-  task inside an example.
+  commit.
 
 The harness compiles against Paper server internals, once per group of Minecraft versions whose
 internals it uses are the same. `build-logic/src/main/kotlin/PaperTarget.kt` lists the supported
