@@ -53,6 +53,11 @@ assayer {
     fastForwardTicks = true // awaitTicks and eventually don't wait 50 ms per tick
 }
 
+// -PexcludeTags=performance skips tagged specs, e.g. timing budgets on shared CI machines.
+providers.gradleProperty("excludeTags").orNull?.let { tags ->
+    tasks.test { useJUnitPlatform { excludeTags(*tags.split(',').toTypedArray()) } }
+}
+
 // Run subsets by tag: ./gradlew unitTest / e2eTest
 val testSourceSet = sourceSets.test.get()
 fun registerTagged(name: String, vararg tags: String) = tasks.register<Test>(name) {

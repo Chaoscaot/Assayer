@@ -189,6 +189,10 @@ fun Player.swapHands() = playerAction(ServerboundPlayerActionPacket.Action.SWAP_
  */
 suspend fun Player.moveTo(target: Location, onGround: Boolean = true) {
     awaitTeleportConfirmed()
+    // Paper treats unloaded chunks as solid and rejects a move next to one as clipping into a
+    // block. A real client's view keeps them loaded; a freshly joined fake player's may not be yet.
+    val (cx, cz) = target.blockX shr 4 to (target.blockZ shr 4)
+    for (dx in -1..1) for (dz in -1..1) target.world.getChunkAt(cx + dx, cz + dz)
     receivePacket(Movement.posRot(target.x, target.y, target.z, target.yaw, target.pitch, onGround))
 }
 
