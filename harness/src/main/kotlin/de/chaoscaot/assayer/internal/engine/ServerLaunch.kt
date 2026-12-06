@@ -43,11 +43,14 @@ internal class ServerLaunch private constructor(
     fun <T> starting(start: () -> T): T {
         val repo = config.bundlerRepoDir
         if (paper != null || repo == null) return start()
-        repo.mkdirs()
-        FileChannel.open(File(repo, ".assayer.lock").toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
-            // A file system without locks: start anyway, as a single test JVM always could.
+        // A cache without locks or read-only: start anyway, as a single test JVM always could.
+        val channel = runCatching {
+            repo.mkdirs()
+            FileChannel.open(File(repo, ".assayer.lock").toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+        }.getOrNull() ?: return start()
+        channel.use {
             try {
-                channel.lock()
+                it.lock()
             } catch (_: java.io.IOException) {
             }
             return start()

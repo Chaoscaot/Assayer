@@ -208,8 +208,9 @@ you can name why that was not possible.
   search the newest `latest.log` files for its test player names or messages; older ones may be
   left from earlier runs, newer ones from a run going on at the same time.
 - The world is reset every run (with `freshWorld`, the default), but the rest of each
-  `build/assayer/server*` directory is not: plugin data
-  folders (saved `config.yml`, databases), `ops.json` and ban lists survive. Put configs the tests
+  `build/assayer/server*` directory is not: plugin data folders (saved `config.yml`, databases),
+  `ops.json` and ban lists survive, and with `freshWorld = false` the world too. A run may land in
+  a different directory than the last one. Put configs the tests
   rely on in `src/test/server` (same layout as the server directory, e.g.
   `plugins/<PluginName>/config.yml`); they are copied in every run. Otherwise, after changing a
   default config or database schema, delete `build/assayer/server*/plugins/<PluginName>`. For a

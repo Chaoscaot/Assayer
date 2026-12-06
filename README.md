@@ -334,15 +334,16 @@ Gradle's `maxParallelForks` works as well: every forked test JVM starts its own 
 server runs, it holds a lock on its directory (`build/assayer/server.lock` and so on), so the
 servers of other forks, and of a second test run started at the same time from the IDE or another
 terminal, take the next free directory instead of sharing one. A server whose test JVM is killed
-stops itself, and its directory stays taken until it has. Plugin data and `ops.json` carry over
-per directory, and which directory a server gets can change from run to run. On a file system
+stops itself, and its directory stays taken until it has. Plugin data, `ops.json` and, with
+`freshWorld = false`, the world carry over per directory, and which directory a server gets can
+change from run to run. On a file system
 without file locks (some network mounts), only the servers of one test JVM are kept apart.
 
 The servers start Paper's jars directly instead of through Paperclip, so the JVM can map a class
-data sharing archive of the classes Paper loads. The first run records it when the first server of each test JVM
-stops, which adds about 15 seconds once per JDK, Paper build and `jvmArgs` (once per fork with
-`maxParallelForks`). The archives live in
-`~/.gradle/caches/assayer/bundler/<version>/cds` (the newest three are kept). Any class data
+data sharing archive of the classes Paper loads. The first run records it when the first server
+of each test JVM stops, which adds about 15 seconds once per JDK, Paper build and `jvmArgs` (once
+per fork with `maxParallelForks`). The archives live in `~/.gradle/caches/assayer/bundler/<version>/cds`
+(the newest three are kept). Any class data
 sharing flag in `jvmArgs`, such as `-Xshare:off`, turns this off. Runs on CI (the `CI` environment
 variable is set) and runs with a Java agent or debugger use an existing archive but never record
 one. Delete the `cds` directory to record it again. Paper runs on the system class loader this way, not Paperclip's.

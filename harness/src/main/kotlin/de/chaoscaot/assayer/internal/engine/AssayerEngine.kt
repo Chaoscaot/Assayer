@@ -133,6 +133,7 @@ class AssayerEngine : TestEngine {
                 val pid = jar.name.removePrefix("assayer-runtime-").removeSuffix(".jar").toLongOrNull()
                 if (pid != null && ProcessHandle.of(pid).map { it.isAlive }.orElse(false) == false) jar.delete()
             }
+            File(config.serverDir.parentFile, "assayer-runtime.jar").delete() // shared by every run before
             val runtimeJar = File(config.serverDir.parentFile, "assayer-runtime-${ProcessHandle.current().pid()}.jar").also { runtimeJarFile = it }
                 .let { lazy { it.also { HarnessJar.write(config, it) } } }
             val servers = List(serverCount) { index ->
