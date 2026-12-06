@@ -121,7 +121,7 @@ class AssayerEngine : TestEngine {
         var queue: SpecQueue? = null
         var runtimeJarFile: File? = null
         try {
-            val config = HarnessConfig.load()
+            val config = HarnessConfig.load(specs.map { (it.source.get() as ClassSource).javaClass })
             check(config.eulaAccepted) { EULA_MESSAGE }
             require(config.parallelServers >= 1) { "assayer.parallelServers must be at least 1, was ${config.parallelServers}" }
             val launch = ServerLaunch.prepare(config)

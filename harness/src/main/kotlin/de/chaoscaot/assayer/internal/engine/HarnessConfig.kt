@@ -5,7 +5,7 @@ import java.util.Properties
 
 /**
  * Settings written by the Gradle plugin (`assayerConfig` task) and passed to the test JVM through
- * the `assayer.config` system property.
+ * the `assayer.config` system property. Other test runners find the file through [ConfigFinder].
  */
 internal data class HarnessConfig(
     val java: File,
@@ -31,11 +31,11 @@ internal data class HarnessConfig(
     val fastForwardTicks: Boolean,
 ) {
     companion object {
-        fun load(): HarnessConfig {
-            val path = System.getProperty("assayer.config")
+        /** Reads the file `assayer.config` names, or else the one [ConfigFinder] finds for [specs]. */
+        fun load(specs: Collection<Class<*>>): HarnessConfig {
+            val path = System.getProperty("assayer.config") ?: ConfigFinder.find(specs)?.path
                 ?: error(
-                    "assayer.config is not set. PaperSpecs run inside a Paper server started by the " +
-                        "Assayer Gradle plugin; run them with Gradle (e.g. ./gradlew test).",
+                    ConfigFinder.missing(specs),
                 )
             // Read through NIO, which lets another Gradle run replace the file meanwhile, also on Windows.
             val p = Properties().apply { java.nio.file.Files.newBufferedReader(File(path).toPath()).use { load(it) } }
