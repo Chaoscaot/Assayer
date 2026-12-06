@@ -246,8 +246,8 @@ you can name why that was not possible.
   full reset, including ops and bans, run `./gradlew clean`.
 - Tests that need a prepared map get it from `src/test/world`, copied as the main world before
   each run (with `freshWorld`, the default; [reference](reference.md#the-main-world)).
-- A plugin can't be disabled and re-enabled in the same server: Paper closes its class loader,
-  and `restart(plugin)` always fails. To test `onDisable`/`onEnable` (saving and loading state),
+- A plugin (`plugin.yml` or `paper-plugin.yml`) can't be disabled and re-enabled in the same
+  server: Paper closes its class loader, and `restart(plugin)` always fails. To test `onDisable`/`onEnable` (saving and loading state),
   call `restartServer()` between two tests at the top level of the spec. It stops the server and
   starts it again in the same directory, which costs a server start (about 5 s). Only the server's
   files carry over, not values in the spec body; the spec's `beforeAll`/`afterAll` run again on each

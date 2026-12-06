@@ -116,7 +116,8 @@ returns. Call them on the main thread (test bodies already are).
 ## What the client received (suspending)
 
 Paper sends queued packets only while the server ticks, so these calls suspend until the client
-has seen everything sent so far instead of blocking the main thread, which could deadlock.
+has seen everything sent so far (a ping sent down the same connection) instead of blocking the
+main thread, which could deadlock.
 
 | Call | Returns |
 |------|---------|
@@ -231,7 +232,8 @@ What differs on older versions:
   in `server.properties`. After a switch to an older `paperVersion`, the server directory starts
   over, since configs written by a newer Paper don't load.
 - **Connection.** Before 26.3, fake players connect over loopback TCP to the `server-ip`
-  (127.0.0.1 unless `serverProperties` changes it) instead of an in-memory channel.
+  (127.0.0.1 unless `serverProperties` changes it) instead of an in-memory channel, because
+  Paper's pre-login code needs a socket address.
 - **Joining.** Before 1.21.4 the client sends no "world loaded" packet, so `player()` returns once
   the server has ticked the new player, after every `PlayerJoinEvent` listener ran.
 - **Entities.** Up to 1.21.11, `interact(entity)` sends an "interact at" and then an "interact"
@@ -290,7 +292,8 @@ Each server locks the first free directory of `build/assayer/server`, `server-2`
 (`server.lock` and so on), so other forks and concurrent test runs take the next one. A server whose
 test JVM is killed stops itself, and its directory stays taken until it has. Plugin data,
 `ops.json` and, with `freshWorld = false`, the world carry over per directory. On a file system
-without file locks, only the servers of one test JVM are kept apart. Don't run `clean` while another
+without file locks (some network mounts), only the servers of one test JVM are kept apart, so run
+one test JVM at a time. Don't run `clean` while another
 test run is going.
 
 The servers start Paper's jars directly instead of through Paperclip (and fall back to Paperclip
