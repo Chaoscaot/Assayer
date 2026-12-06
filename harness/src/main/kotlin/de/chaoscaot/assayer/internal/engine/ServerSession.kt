@@ -370,6 +370,14 @@ internal class ServerSession(
                         val failure = input.readFailure()
                         if (d != null) {
                             started.remove(d)
+                            // The server's copy of the spec lacks a test the engine discovered, e.g. test
+                            // classes from an older Gradle run under another test runner.
+                            if (status == Wire.STATUS_SUCCESSFUL) {
+                                d.children.filter { it !in reported }.forEach {
+                                    listener.executionSkipped(it, NOT_ON_SERVER)
+                                    reported += it
+                                }
+                            }
                             listener.executionFinished(d, result(status, failure))
                             if (d is SpecDescriptor) specStartedAt[d]?.let { queue.recordDuration(d, (System.nanoTime() - it) / 1e9) }
                         }
@@ -422,6 +430,9 @@ internal class ServerSession(
 
     private fun freePort(): Int = ServerSocket(0).use { it.localPort }
 }
+
+private const val NOT_ON_SERVER = "not in the server's copy of the spec: test names must not change between " +
+    "discovery and the run, and the server runs the test classes the Gradle task assayerConfig last built"
 
 /** server.properties keys the harness needs; only `serverProperties` in the build script can change them. */
 private val HARNESS_KEYS = listOf("online-mode", "enforce-secure-profile", "white-list", "enforce-whitelist", "server-ip", "server-port")

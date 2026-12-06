@@ -407,8 +407,15 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
   and vanilla feedback printed while the command runs, including `Bukkit.broadcast` messages, as
   plain text: `messages` lose their colours, plugin translations render in the JVM's default
   locale, and messages sent later or from another thread are missed.
-- **Gradle only.** Specs need the config the Gradle plugin writes. IntelliJ's "run test" works when
-  it delegates to Gradle, which is the default.
+- **Gradle builds only.** Specs need the config the Gradle plugin writes to
+  `build/assayer/config.properties`, so Maven projects can't use Assayer. Other test runners, such
+  as IntelliJ with "Run tests using: IntelliJ IDEA", work after `./gradlew assayerConfig`: the
+  engine finds that file above the spec classes, within their Gradle project (above the working
+  directory when IntelliJ puts the classes in the build's own `out/`), or reads
+  `-Dassayer.config=<path>`. The server runs the plugin jar and test classes of
+  that Gradle run, so add the `assayerConfig` task to the run configuration's "Before launch" list.
+  Without it, a found config older than a spec class gets a warning, and tests the server's copy
+  of the spec lacks are skipped.
 - **JUnit 6.** The engine uses JUnit Platform 6.1. Projects still on JUnit 5 need to upgrade.
 
 ## Repository layout
