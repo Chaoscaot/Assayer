@@ -27,7 +27,7 @@ internal class RuntimeChannel(private val socket: Socket) : AutoCloseable {
     fun next(): SpecSelection? {
         send(Wire.NEXT) {}
         return when (val type = input.readInt()) {
-            Wire.SPEC -> SpecSelection(input.readUTF(), List(input.readInt()) { input.readPath() })
+            Wire.SPEC -> SpecSelection(input.readUTF(), input.readInt(), List(input.readInt()) { input.readPath() })
             Wire.END -> null
             else -> error("Expected SPEC or END, got $type")
         }
@@ -53,6 +53,12 @@ internal class RuntimeChannel(private val socket: Socket) : AutoCloseable {
     }
 
     fun done() = send(Wire.DONE) {}
+
+    /** Tells the engine this server stops so the next one resumes [className] at [segment]. */
+    fun restart(className: String, segment: Int) = send(Wire.RESTART) {
+        writeUTF(className)
+        writeInt(segment)
+    }
 
     @Synchronized
     private fun send(type: Int, body: DataOutputStream.() -> Unit) {

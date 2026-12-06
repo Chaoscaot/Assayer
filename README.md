@@ -218,6 +218,29 @@ exception. Exceptions in async tasks and in Paper's global region, region and en
 do not fail the test, so assert the task's effect. Call `allowServerErrors()` in tests that provoke
 errors on purpose.
 
+To test what a plugin does on shutdown and startup, such as saving state in `onDisable` and
+loading it in `onEnable`, call `restartServer()` between two tests at the top level of a spec. The
+server stops, so every plugin goes through a real `onDisable`, and starts again in the same
+directory with the world and plugin data it saved:
+
+```kotlin
+class RestartSpec : PaperSpec({
+    test("the message of the day is only in memory while the server runs") {
+        plugin<DemoPlugin>().motd = "Back after the restart"
+    }
+
+    restartServer()
+
+    test("onDisable saved it and onEnable loaded it again") {
+        plugin<DemoPlugin>().motd shouldBe "Back after the restart"
+    }
+})
+```
+
+Each restart costs a server start (about 5 seconds). Values kept in the spec body don't survive it,
+only the server's files do. The spec's own `beforeAll` and `afterAll` run again on each server. A
+run that selects only the tests on one side of a restart skips it.
+
 ### Performance tests
 
 ```kotlin
@@ -455,8 +478,11 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
   of one server. `origin` gives every test its own spot 128 blocks apart to keep them out of each
   other's way. Don't rely on one spec seeing another's changes; with `parallelServers` above 1
   or Gradle's `maxParallelForks` they may run on different servers.
-- **No restarting Paper plugins.** Paper detaches a disabled Paper plugin's classloader, so it can
-  never be enabled again in the same server. `restart()` only works for `plugin.yml` plugins.
+- **No disabling and re-enabling a plugin in place.** Paper closes a plugin's class loader when it
+  disables it, for `paper-plugin.yml` and `plugin.yml` plugins alike, so neither the plugin nor the
+  tests can load its classes afterwards and Paper can't load it again either. `restart(plugin)`
+  therefore always fails. Use `restartServer()` between two tests instead, which costs a server
+  start (see [Lifecycle and failure tests](#lifecycle-and-failure-tests)).
 - **Libraries from a PluginLoader.** Libraries on your plugin's `runtimeClasspath` (Kotlin, for
   example) or in its `plugin.yml` `libraries:` list are left out of the harness jar so tests use the
   plugin's copy. Assayer can't see what a `PluginLoader` adds, or the `libraries:` of other plugins

@@ -8,8 +8,14 @@ class DemoPlugin : JavaPlugin() {
     lateinit var stats: StatsService
         private set
 
+    /** The message of the day. It is saved to `motd.txt` on disable and loaded on enable. */
+    var motd: String? = null
+
+    private val motdFile get() = dataFolder.resolve("motd.txt")
+
     override fun onEnable() {
         saveDefaultConfig()
+        motd = motdFile.takeIf { it.isFile }?.readText()
         stats = StatsService(this)
         server.pluginManager.registerEvents(JoinListener(this), this)
         server.pluginManager.registerEvents(MenuListener(), this)
@@ -26,5 +32,9 @@ class DemoPlugin : JavaPlugin() {
                 (source.executor as? org.bukkit.entity.Player)?.let { ServerMenu.open(it) }
             })
         }
+    }
+
+    override fun onDisable() {
+        motd?.let { motdFile.writeText(it) } ?: motdFile.delete()
     }
 }

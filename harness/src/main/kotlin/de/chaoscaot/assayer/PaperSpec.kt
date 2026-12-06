@@ -97,6 +97,19 @@ open class ContainerScope internal constructor(internal val node: ContainerNode)
         node.tags += tags
     }
 
+    /**
+     * Stops the server between the tests registered before and after this call and starts it
+     * again in the same directory: plugins go through a real `onDisable` and `onEnable`, and the
+     * world and plugin data stay. Only at the top level of a spec. Each restart costs a server
+     * start. Values in the spec body don't survive it; the server's files do. The spec's own
+     * `beforeAll` and `afterAll` run again on each server. A restart with no selected test on
+     * either side of it is left out.
+     */
+    fun restartServer() {
+        check(node.parent == null) { "restartServer() must be called at the top level of a spec, not inside '${node.name}'" }
+        node.restartPoints += node.children.size
+    }
+
     fun beforeAll(block: TestBlock) { node.beforeAll += block }
     fun afterAll(block: TestBlock) { node.afterAll += block }
     fun beforeEach(block: TestBlock) { node.beforeEach += block }
@@ -124,6 +137,12 @@ internal class ContainerNode(name: String, tags: Set<String>, enabled: Boolean) 
     val afterAll = mutableListOf<TestBlock>()
     val beforeEach = mutableListOf<TestBlock>()
     val afterEach = mutableListOf<TestBlock>()
+    /** Indexes into [children] where the server restarts, from [ContainerScope.restartServer]. */
+    val restartPoints = mutableListOf<Int>()
+
+    /** [children] split at [restartPoints]; each part runs on its own server start. */
+    fun segments(): List<List<Node>> =
+        (listOf(0) + restartPoints + children.size).zipWithNext { from, to -> children.subList(from, to) }
 
     fun add(child: Node) {
         require(children.none { it.name == child.name }) { "Duplicate name '${child.name}' in '${name}'" }

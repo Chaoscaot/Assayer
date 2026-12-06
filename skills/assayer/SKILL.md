@@ -250,9 +250,12 @@ you can name why that was not possible.
   world before each run (with `freshWorld`, the default); `worldName` sets the world's name. Since Minecraft 26.1, `world.worldFolder`
   is `<world>/dimensions/minecraft/overworld`, so plugin data the plugin reads from the world
   folder goes there in the template.
-- Paper plugins (`paper-plugin.yml`) cannot be disabled and re-enabled in the same server.
-  `restart(plugin)` only works for `plugin.yml` plugins. Test `onDisable` logic by calling the
-  code it calls.
+- A plugin can't be disabled and re-enabled in the same server: Paper closes its class loader,
+  and `restart(plugin)` always fails. To test `onDisable`/`onEnable` (saving and loading state),
+  call `restartServer()` between two tests at the top level of the spec. It stops the server and
+  starts it again in the same directory, which costs a server start (about 5 s). Only the server's
+  files carry over, not values in the spec body; the spec's `beforeAll`/`afterAll` run again on each
+  server. Running only the tests on one side of it skips the restart.
 - `console("cmd")` runs as the real `ConsoleCommandSender` and captures what the console prints
   during the call (including `Bukkit.broadcast` messages) as plain text: no colours, nothing sent
   later or from another thread.

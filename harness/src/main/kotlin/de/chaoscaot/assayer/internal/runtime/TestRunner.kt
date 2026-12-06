@@ -1,6 +1,7 @@
 package de.chaoscaot.assayer.internal.runtime
 
 import de.chaoscaot.assayer.ContainerNode
+import de.chaoscaot.assayer.Node
 import de.chaoscaot.assayer.PaperSpec
 import de.chaoscaot.assayer.TestBlock
 import de.chaoscaot.assayer.TestContext
@@ -12,7 +13,10 @@ import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-internal data class SpecSelection(val className: String, val testPaths: List<List<String>>)
+internal data class SpecSelection(val className: String, val segment: Int, val testPaths: List<List<String>>)
+
+/** Where the next server picks up after `restartServer()`. */
+internal data class Resume(val className: String, val segment: Int)
 
 /** Executes selected tests on the main thread, depth first, reporting each node over [channel]. */
 internal class TestRunner(
@@ -22,37 +26,64 @@ internal class TestRunner(
 ) {
     private var testIndex = 0
 
-    suspend fun run() {
-        while (true) runSpec(channel.next() ?: return)
+    /** Runs specs until none are left, or until one needs a server restart; then returns where to resume. */
+    suspend fun run(): Resume? {
+        while (true) {
+            val selection = channel.next() ?: return null
+            runSpec(selection)?.let { return Resume(selection.className, it) }
+        }
     }
 
-    private suspend fun runSpec(selection: SpecSelection) {
+    /** Runs one segment of a spec. Returns the next segment when the server must restart first. */
+    private suspend fun runSpec(selection: SpecSelection): Int? {
         val specPath = listOf(selection.className)
+        val resumed = selection.segment > 0
         val spec = try {
             Class.forName(selection.className, true, javaClass.classLoader).getDeclaredConstructor().newInstance() as PaperSpec
         } catch (t: Throwable) {
-            channel.started(specPath)
+            if (!resumed) channel.started(specPath)
             channel.finished(specPath, Wire.STATUS_FAILED, t)
-            return
+            return null
         }
         val selected = selection.testPaths.toSet()
-        runContainer(spec.root, specPath, emptyList(), selected)
+        // Restarts only between segments that have selected tests, so a filtered run doesn't restart for nothing.
+        val segments = spec.root.segments().filter { part -> part.any { isSelected(listOf(it.name), selected) } }
+        val index = selection.segment.coerceAtMost(segments.lastIndex.coerceAtLeast(0))
+        val last = index >= segments.lastIndex
+        val finished = runContainer(
+            spec.root, specPath, emptyList(), selected,
+            children = segments.getOrElse(index) { emptyList() }, first = !resumed, last = last,
+        )
+        return if (finished) null else index + 1
     }
 
     private fun isSelected(relative: List<String>, selected: Set<List<String>>) =
         selected.isEmpty() || selected.any { it.size >= relative.size && it.subList(0, relative.size) == relative }
 
-    private suspend fun runContainer(node: ContainerNode, path: List<String>, outer: List<ContainerNode>, selected: Set<List<String>>) {
+    /**
+     * Runs [children] of [node] with its hooks. Unless [first], the container was started on an
+     * earlier server. Unless [last], it stays open for the next server when nothing failed, and
+     * this returns false; a failed hook ends the container here instead.
+     */
+    private suspend fun runContainer(
+        node: ContainerNode,
+        path: List<String>,
+        outer: List<ContainerNode>,
+        selected: Set<List<String>>,
+        children: List<Node> = node.children,
+        first: Boolean = true,
+        last: Boolean = true,
+    ): Boolean {
         if (!node.enabled) {
             channel.skipped(path, "disabled")
-            return
+            return true
         }
-        channel.started(path)
+        if (first) channel.started(path)
         val chain = outer + node
         val ctx = newContext(path)
         var failure: Throwable? = runHooks(ctx, node.beforeAll, 60.seconds)
         if (failure == null) {
-            for (child in node.children) {
+            for (child in children) {
                 val relative = path.drop(1) + child.name
                 if (!isSelected(relative, selected)) continue
                 when (child) {
@@ -63,7 +94,9 @@ internal class TestRunner(
         }
         failure = failure.merge(runHooks(ctx, node.afterAll, 60.seconds)).merge(ctx.runCleanups())
         FastTicks.reset()
+        if (!last && failure == null) return false
         channel.finished(path, if (failure == null) Wire.STATUS_SUCCESSFUL else Wire.STATUS_FAILED, failure)
+        return true
     }
 
     private suspend fun runTest(test: TestNode, path: List<String>, chain: List<ContainerNode>) {

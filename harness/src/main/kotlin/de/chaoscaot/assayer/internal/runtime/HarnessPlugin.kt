@@ -46,14 +46,19 @@ class HarnessPlugin : JavaPlugin() {
         // Scheduled tasks start running once the server has finished loading worlds.
         server.scheduler.runTask(this, Runnable {
             CoroutineScope(runtime.dispatcher + SupervisorJob()).launch {
+                var restarting = false
                 try {
-                    TestRunner(runtime, channel, errors).run()
+                    TestRunner(runtime, channel, errors).run()?.let { resume ->
+                        // The engine starts the next server once this one has shut down.
+                        channel.restart(resume.className, resume.segment)
+                        restarting = true
+                    }
                 } catch (t: Throwable) {
                     logger.log(Level.SEVERE, "Test run crashed", t)
                 } finally {
                     // The engine may be gone already; the server must stop either way.
                     try {
-                        channel.done()
+                        if (!restarting) channel.done()
                     } catch (_: Throwable) {
                     }
                     server.shutdown()
