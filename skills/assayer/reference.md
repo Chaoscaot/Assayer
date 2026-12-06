@@ -117,7 +117,7 @@ returns. Call them on the main thread (test bodies already are).
 | `packets<T>()` | raw clientbound packets of type `T` (needs server internals, not on the test classpath by default) |
 | `receivedPackets()` | all clientbound packets (needs server internals, not on the test classpath by default) |
 | `clearReceived()` | forget everything received so far |
-| `syncClient()` | wait until every packet sent so far arrived |
+| `syncClient()` | wait until every packet sent so far arrived; usually returns within the tick, so use `eventually`/`nextTick` for scheduled work |
 | `kickReason` | disconnect-screen reason or null (not suspending) |
 
 ## Assertions
@@ -173,6 +173,7 @@ assayer {
     startupTimeoutSeconds = 300L
     freshWorld = true                         // default: delete the world before each run
     showServerOutput = false                  // log is always in build/assayer/server/logs
+    parallelServers = 2                       // default: 1; each server is a JVM with jvmArgs
     providedByPlugin.from(configurations.named("pluginLibraries"))   // libraries your PluginLoader adds; plugin.yml libraries: are read automatically
     configureDependencies = true              // add PaperMC repo and test dependencies
 }

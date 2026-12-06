@@ -24,38 +24,49 @@ import java.net.SocketTimeoutException
 import java.util.ArrayDeque
 import java.util.Properties
 import java.util.concurrent.TimeUnit
-import java.util.jar.JarFile
-import java.util.jar.JarOutputStream
-import java.util.jar.Manifest
-import java.util.zip.ZipEntry
 
-/** One Paper server process for one test run. */
-internal class ServerSession(private val config: HarnessConfig) : AutoCloseable {
+/**
+ * One Paper server process. Server [index] 0 lives in the configured server directory, further
+ * ones in `<serverDir>-2`, `<serverDir>-3` and so on. It runs specs from [SpecQueue] until none are left.
+ */
+internal class ServerSession(
+    private val config: HarnessConfig,
+    private val index: Int,
+    private val launch: ServerLaunch,
+    /** The harness plugin, built once by the engine for every server. */
+    private val runtimeJar: Lazy<File>,
+) : AutoCloseable {
     private var process: Process? = null
+    /** Whether the server reported that every spec it took has run. */
+    @Volatile private var completed = false
     private val logTail = ArrayDeque<String>()
     @Volatile private var startedAt: Long = 0
-    private val logFile = File(config.serverDir, "logs/assayer-server.log")
+    private val serverDir = if (index == 0) config.serverDir else File(config.serverDir.parentFile, "${config.serverDir.name}-${index + 1}")
+    private val label = if (index == 0) "server" else "server-${index + 1}"
+    private val logFile = File(serverDir, "logs/assayer-server.log")
 
-    fun run(specs: List<SpecDescriptor>, listener: EngineExecutionListener) {
+    /**
+     * Runs specs until the queue is empty. Throws if the server failed; specs it had taken are
+     * already reported as failed then, and the caller fails the ones nobody took with the same error.
+     */
+    fun run(queue: SpecQueue, listener: EngineExecutionListener) {
         prepareServerDirectory()
-        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { serverSocket ->
+        val crash = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { serverSocket ->
             startServer(serverSocket.localPort)
             val socket = awaitConnection(serverSocket)
             socket.soTimeout = TimeUnit.MINUTES.toMillis(10).toInt()
-            socket.use { exchange(it, specs, listener) }
+            socket.use { exchange(it, queue, listener) }
         }
         awaitExit()
+        if (crash != null) throw crash
     }
 
     // ---- server directory ----
 
     private fun prepareServerDirectory() {
-        check(config.eulaAccepted) {
-            "Running a Minecraft server requires accepting the Minecraft EULA (https://aka.ms/MinecraftEULA). " +
-                "Set `assayer { acceptEula = true }` in your build script to confirm you accept it."
-        }
+        check(config.eulaAccepted) { EULA_MESSAGE }
         validateSetup()
-        val dir = config.serverDir.apply { mkdirs() }
+        val dir = serverDir.apply { mkdirs() }
         removeStaleServerFiles(dir)
         File(dir, "eula.txt").writeText("eula=true\n")
 
@@ -111,16 +122,41 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
 
         val plugins = File(dir, "plugins").apply { mkdirs() }
         plugins.listFiles { f -> f.isFile && f.name.endsWith(".jar") }?.forEach { check(it.delete()) { "Could not delete $it" } }
-        val pluginNames = config.pluginJars.map { jar ->
+        config.pluginJars.forEach { jar ->
             // Projects in different directories can produce jars with the same name.
             val target = generateSequence(0) { it + 1 }
                 .map { File(plugins, if (it == 0) jar.name else "$it-${jar.name}") }
                 .first { !it.exists() && !it.name.equals("assayer-runtime.jar", ignoreCase = true) }
             jar.copyTo(target)
-            pluginName(jar)
         }
-        writeHarnessPlugin(File(plugins, "assayer-runtime.jar"), pluginNames)
+        runtimeJar.value.copyTo(File(plugins, "assayer-runtime.jar"))
         copyServerFiles(dir)
+        disableNether(dir, properties["allow-nether"]?.toBooleanStrictOrNull() ?: true)
+    }
+
+    /**
+     * Paper 26 ignores allow-nether in server.properties and reads misc.enable-nether instead. A
+     * paper-global.yml from [HarnessConfig.serverFiles] is left as the user wrote it.
+     */
+    private fun disableNether(dir: File, enableNether: Boolean) {
+        val paperGlobal = File(dir, PAPER_GLOBAL)
+        if (!paperGlobal.isFile) {
+            paperGlobal.parentFile.mkdirs()
+            paperGlobal.writeText("misc:\n  enable-nether: $enableNether\n")
+            return
+        }
+        val text = paperGlobal.readText()
+        val key = Regex("(?m)^(\\s+enable-nether:).*$")
+        // `misc:` (maybe with a comment), then blank or comment lines, then its first key, whose indent the new key copies.
+        val misc = Regex("(?m)^misc:[ \t]*(#.*)?\r?\n(?:[ \t]*(?:#.*)?\r?\n)*([ \t]+)(?=[^#\\s])")
+        val updated = when {
+            // A paper-global.yml from serverFiles that sets the key keeps its value.
+            key.containsMatchIn(text) -> if (PAPER_GLOBAL in serverFiles()) return else key.replace(text) { "${it.groupValues[1]} $enableNether" }
+            misc.containsMatchIn(text) -> misc.find(text)!!.let { text.replaceRange(it.range, "${it.value}enable-nether: $enableNether\n${it.groupValues[2]}") }
+            Regex("(?m)^misc:").containsMatchIn(text) -> return
+            else -> text.trimEnd() + "\nmisc:\n  enable-nether: $enableNether\n"
+        }
+        if (updated != text) paperGlobal.writeText(updated)
     }
 
     /** Relative paths of the user's server files; later roots win. server.properties is merged instead. */
@@ -164,7 +200,7 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
         }
         config.worldTemplate?.let { template ->
             require(template.isDirectory) { "assayer.worldTemplate $template is not a directory" }
-            val reset = listOf(levelName, "${levelName}_nether", "${levelName}_the_end").map { File(config.serverDir, it).canonicalFile.toPath() }
+            val reset = listOf(levelName, "${levelName}_nether", "${levelName}_the_end").map { File(serverDir, it).canonicalFile.toPath() }
             require(reset.none { template.canonicalFile.toPath().startsWith(it) }) {
                 "assayer.worldTemplate $template is inside the world Assayer resets before each run; copy it somewhere else first"
             }
@@ -204,118 +240,16 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
         Properties().apply { file.inputStream().use { load(it) } }
     }
 
-    private fun pluginName(jar: File): String = JarFile(jar).use { jf ->
-        val entry = jf.getEntry("paper-plugin.yml") ?: jf.getEntry("plugin.yml")
-            ?: error("$jar contains neither paper-plugin.yml nor plugin.yml")
-        jf.getInputStream(entry).bufferedReader().lineSequence()
-            .firstOrNull { it.startsWith("name:") }
-            ?.substringAfter(':')?.trim()?.trim('"', '\'')
-            ?: error("No name in ${entry.name} of $jar")
-    }
-
-    /**
-     * Builds the harness plugin: a descriptor plus every class on the server classpath (test
-     * classes, the harness, their libraries). They must live in the plugin jar itself: only the
-     * plugin's own classloader can see the plugin under test through `join-classpath`.
-     */
-    private fun writeHarnessPlugin(target: File, dependsOn: List<String>) {
-        val yml = buildString {
-            appendLine("name: Assayer")
-            appendLine("version: '1'")
-            appendLine("main: de.chaoscaot.assayer.internal.runtime.HarnessPlugin")
-            appendLine("api-version: '${apiVersion()}'")
-            if (dependsOn.isNotEmpty()) {
-                appendLine("dependencies:")
-                appendLine("  server:")
-                dependsOn.forEach {
-                    appendLine("    '$it':")
-                    appendLine("      load: BEFORE")
-                    appendLine("      required: true")
-                    appendLine("      join-classpath: true")
-                }
-            }
-        }
-        val manifest = Manifest().apply { mainAttributes.putValue("Manifest-Version", "1.0") }
-        val seen = HashSet<String>()
-        val services = LinkedHashMap<String, StringBuilder>()
-        JarOutputStream(target.outputStream().buffered(), manifest).use { out ->
-            fun add(name: String, bytes: () -> ByteArray) {
-                when {
-                    name.startsWith("META-INF/services/") && !name.endsWith("/") ->
-                        services.getOrPut(name) { StringBuilder() }.append(String(bytes())).append('\n')
-                    skipEntry(name) -> {}
-                    seen.add(name) -> {
-                        out.putNextEntry(ZipEntry(name))
-                        out.write(bytes())
-                        out.closeEntry()
-                    }
-                }
-            }
-            out.putNextEntry(ZipEntry("paper-plugin.yml"))
-            out.write(yml.toByteArray())
-            out.closeEntry()
-            for (entry in config.serverClasspath) {
-                when {
-                    entry.isDirectory -> entry.walkTopDown().filter { it.isFile }.forEach { f ->
-                        add(f.relativeTo(entry).invariantSeparatorsPath) { f.readBytes() }
-                    }
-                    entry.isFile && entry.extension == "jar" -> JarFile(entry).use { jar ->
-                        jar.entries().asSequence().filter { !it.isDirectory }.forEach { e ->
-                            add(e.name) { jar.getInputStream(e).use { it.readBytes() } }
-                        }
-                    }
-                }
-            }
-            services.forEach { (name, content) ->
-                out.putNextEntry(ZipEntry(name))
-                out.write(content.toString().toByteArray())
-                out.closeEntry()
-            }
-        }
-    }
-
-    private fun skipEntry(name: String): Boolean {
-        val upper = name.uppercase()
-        return name == "module-info.class" || name.endsWith("/module-info.class") || upper == "META-INF/MANIFEST.MF" ||
-            (upper.startsWith("META-INF/") && (upper.endsWith(".SF") || upper.endsWith(".DSA") || upper.endsWith(".RSA") || upper.endsWith(".EC"))) ||
-            name == "plugin.yml" || name == "paper-plugin.yml"
-    }
-
-    /** `26.3` from the paper-api on the classpath (apiVersioning.json), else a safe default. */
-    private fun apiVersion(): String {
-        val json = javaClass.classLoader.getResourceAsStream("apiVersioning.json")?.use { String(it.readBytes()) }
-        return json?.let { Regex("\"currentApiVersion\"\\s*:\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1) } ?: "1.21"
-    }
-
     // ---- process ----
 
     private fun startServer(port: Int) {
-        val command = buildList {
-            add(config.java.absolutePath)
-            addAll(config.jvmArgs)
-            add("-Dassayer.port=$port")
-            config.bundlerRepoDir?.let { add("-DbundlerRepoDir=${it.absolutePath}") }
-            add("-Dpaper.disableStartupVersionCheck=true")
-            // A world template from before 26.1 is migrated on every run; skip Paper's 30 s warning delay.
-            add("-Dpaper.disableMigrationDelay=true")
-            add("-Dnet.kyori.ansi.colorLevel=none")
-            add("-Dterminal.jline=false")
-            add("-Dterminal.ansi=false")
-            add("-jar")
-            add(config.paperJar.absolutePath)
-            add("--nogui")
-            // Pin the world to the server directory, where it was reset and seeded; bukkit.yml could move it.
-            add("--world-container")
-            add(config.serverDir.absolutePath)
-            addAll(config.serverArgs)
-        }
         logFile.parentFile.mkdirs()
-        val p = ProcessBuilder(command)
-            .directory(config.serverDir)
+        val p = ProcessBuilder(launch.command(index, port, serverDir))
+            .directory(serverDir)
             .redirectErrorStream(true)
             .start()
         process = p
-        Thread({ pumpOutput(p) }, "assayer-server-output").apply { isDaemon = true }.start()
+        Thread({ pumpOutput(p) }, "assayer-$label-output").apply { isDaemon = true }.start()
     }
 
     private fun pumpOutput(p: Process) {
@@ -328,7 +262,7 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
                     if (logTail.size > 60) logTail.removeFirst()
                 }
                 if (startedAt == 0L && "Done (" in line && "For help" in line) startedAt = System.nanoTime()
-                if (config.showServerOutput) println("[server] $line")
+                if (config.showServerOutput) println("[$label] $line")
             }
         }
     }
@@ -352,17 +286,20 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
 
     private fun awaitExit() {
         val p = process ?: return
-        if (!p.waitFor(config.shutdownTimeoutSeconds, TimeUnit.SECONDS)) {
+        if (!p.waitFor(launch.shutdownTimeoutSeconds(index), TimeUnit.SECONDS)) {
             p.destroy()
             if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly()
         }
     }
 
     override fun close() {
-        process?.takeIf { it.isAlive }?.let {
-            it.destroy()
-            if (!it.waitFor(10, TimeUnit.SECONDS)) it.destroyForcibly()
+        val p = process ?: return
+        if (p.isAlive) {
+            p.destroy()
+            if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly()
         }
+        p.waitFor(10, TimeUnit.SECONDS)
+        launch.exited(index, if (p.isAlive) -1 else p.exitValue(), completed)
     }
 
     private fun tail(): String = synchronized(logTail) { logTail.joinToString("\n") } +
@@ -370,7 +307,8 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
 
     // ---- protocol ----
 
-    private fun exchange(socket: Socket, specs: List<SpecDescriptor>, listener: EngineExecutionListener) {
+    /** Returns the error that ended the exchange early, or null after a normal finish. */
+    private fun exchange(socket: Socket, queue: SpecQueue, listener: EngineExecutionListener): Throwable? {
         val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
         val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
 
@@ -378,28 +316,36 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
         val version = input.readInt()
         check(version == Wire.VERSION) { "Harness version mismatch (engine ${Wire.VERSION}, server $version)" }
 
-        output.writeInt(Wire.RUN)
-        output.writeInt(specs.size)
-        for (spec in specs) {
-            output.writeUTF(spec.wirePath.single())
-            val tests = spec.descendants.filter { it.isTest }
-            output.writeInt(tests.size)
-            tests.forEach { output.writePath(it.wirePath.drop(1)) }
-        }
-        output.flush()
-
+        val assigned = mutableListOf<SpecDescriptor>()
         val byPath = HashMap<List<String>, TestDescriptor>()
-        specs.forEach { spec -> byPath[spec.wirePath] = spec; spec.descendants.forEach { byPath[it.wirePath] = it } }
         val started = ArrayDeque<TestDescriptor>()
         val reported = HashSet<TestDescriptor>()
+        val specStartedAt = HashMap<SpecDescriptor, Long>()
 
         try {
-            loop@ while (true) {
+            while (true) {
                 when (val type = input.readInt()) {
+                    Wire.NEXT -> {
+                        val spec = queue.next()
+                        if (spec == null) {
+                            output.writeInt(Wire.END)
+                        } else {
+                            assigned += spec
+                            byPath[spec.wirePath] = spec
+                            spec.descendants.forEach { byPath[it.wirePath] = it }
+                            output.writeInt(Wire.SPEC)
+                            output.writeUTF(spec.wirePath.single())
+                            val tests = spec.descendants.filter { it.isTest }
+                            output.writeInt(tests.size)
+                            tests.forEach { output.writePath(it.wirePath.drop(1)) }
+                        }
+                        output.flush()
+                    }
                     Wire.STARTED -> byPath[input.readPath()]?.let {
                         listener.executionStarted(it)
                         started.push(it)
                         reported += it
+                        if (it is SpecDescriptor) specStartedAt[it] = System.nanoTime()
                     }
                     Wire.FINISHED -> {
                         val d = byPath[input.readPath()]
@@ -408,6 +354,7 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
                         if (d != null) {
                             started.remove(d)
                             listener.executionFinished(d, result(status, failure))
+                            if (d is SpecDescriptor) specStartedAt[d]?.let { queue.recordDuration(d, (System.nanoTime() - it) / 1e9) }
                         }
                     }
                     Wire.SKIPPED -> {
@@ -424,21 +371,29 @@ internal class ServerSession(private val config: HarnessConfig) : AutoCloseable 
                         val value = input.readLongString()
                         if (d != null) listener.reportingEntryPublished(d, ReportEntry.from(key, value))
                     }
-                    Wire.DONE -> break@loop
+                    Wire.DONE -> {
+                        // The runtime also says DONE after its runner failed; then something is still open.
+                        if (started.isEmpty() && assigned.all { it in reported }) {
+                            completed = true
+                            return null
+                        }
+                        throw ServerCrashedException("The server stopped running specs before they finished", tail())
+                    }
                     else -> error("Unknown message type $type")
                 }
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             val crash = when (e) {
                 is EOFException -> ServerCrashedException("The server stopped while tests were running", tail())
                 is SocketTimeoutException -> ServerCrashedException("The server stopped responding (main thread blocked?)", tail())
                 else -> e
             }
             while (started.isNotEmpty()) listener.executionFinished(started.pop(), TestExecutionResult.failed(crash))
-            specs.filter { it !in reported }.forEach {
+            assigned.filter { it !in reported }.forEach {
                 listener.executionStarted(it)
                 listener.executionFinished(it, TestExecutionResult.failed(crash))
             }
+            return crash
         }
     }
 
@@ -479,7 +434,11 @@ private val RESERVED_NAMES = listOf(
     "server.properties", "bukkit.yml", "spigot.yml", "commands.yml", "eula.txt", SERVER_FILES_MANIFEST,
 )
 
+internal const val EULA_MESSAGE =
+    "Running a Minecraft server requires accepting the Minecraft EULA (https://aka.ms/MinecraftEULA). " +
+        "Set `assayer { acceptEula = true }` in your build script to confirm you accept it."
 private const val SERVER_FILES_MANIFEST = ".assayer-server-files"
+private const val PAPER_GLOBAL = "config/paper-global.yml"
 
 private const val FLAT_LAYERS =
     "{\"layers\":[{\"block\":\"minecraft:bedrock\",\"height\":1},{\"block\":\"minecraft:dirt\",\"height\":2}," +

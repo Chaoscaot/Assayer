@@ -6,6 +6,7 @@ import de.chaoscaot.assayer.PaperSpec
 import de.chaoscaot.assayer.TestNode
 import org.junit.platform.commons.support.ReflectionSupport
 import org.junit.platform.engine.EngineDiscoveryRequest
+import org.junit.platform.engine.EngineExecutionListener
 import org.junit.platform.engine.ExecutionRequest
 import org.junit.platform.engine.TestDescriptor
 import org.junit.platform.engine.TestEngine
@@ -21,7 +22,10 @@ import org.junit.platform.engine.discovery.UniqueIdSelector
 import org.junit.platform.engine.support.descriptor.AbstractTestDescriptor
 import org.junit.platform.engine.support.descriptor.ClassSource
 import org.junit.platform.engine.support.descriptor.EngineDescriptor
+import java.io.File
 import java.lang.reflect.Modifier
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.concurrent.thread
 
 /**
  * JUnit Platform engine that discovers [PaperSpec]s in the Gradle test JVM, starts a Paper server
@@ -103,17 +107,64 @@ class AssayerEngine : TestEngine {
             listener.executionFinished(it, TestExecutionResult.failed(it.discoveryError))
         }
         val runnable = specs.filter { it.discoveryError == null && it.descendants.any { d -> d.isTest } }
-        if (runnable.isNotEmpty()) {
-            try {
-                ServerSession(HarnessConfig.load()).use { it.run(runnable, listener) }
-            } catch (t: Throwable) {
-                runnable.forEach {
-                    listener.executionStarted(it)
-                    listener.executionFinished(it, TestExecutionResult.failed(t))
+        val serverFailure = if (runnable.isNotEmpty()) runOnServers(runnable, SynchronizedListener(listener)) else null
+        listener.executionFinished(root, serverFailure?.let { TestExecutionResult.failed(it) } ?: TestExecutionResult.successful())
+    }
+
+    /**
+     * Starts up to `parallelServers` servers that take specs from one queue. A spec runs on one
+     * server from start to end, so its tests still run in order and share that server. Returns
+     * the first server failure when other servers ran all specs anyway, so the run still fails.
+     */
+    private fun runOnServers(specs: List<SpecDescriptor>, listener: EngineExecutionListener): Throwable? {
+        val failures = ConcurrentLinkedQueue<Throwable>()
+        var queue: SpecQueue? = null
+        try {
+            val config = HarnessConfig.load()
+            check(config.eulaAccepted) { EULA_MESSAGE }
+            require(config.parallelServers >= 1) { "assayer.parallelServers must be at least 1, was ${config.parallelServers}" }
+            val launch = ServerLaunch.prepare(config)
+            val serverCount = if (launch.parallelSafe) config.parallelServers.coerceAtMost(specs.size) else 1
+            queue = SpecQueue(specs, File(config.serverDir.parentFile, "spec-durations.properties"), slowestFirst = serverCount > 1)
+            // Built by the first server, after it checked the setup, and copied by the others.
+            val runtimeJar = lazy { File(config.serverDir.parentFile, "assayer-runtime.jar").also { HarnessJar.write(config, it) } }
+            val servers = List(serverCount) { index ->
+                thread(name = "assayer-server-${index + 1}") {
+                    try {
+                        ServerSession(config, index, launch, runtimeJar).use { it.run(queue, listener) }
+                    } catch (t: Throwable) {
+                        failures += t
+                    }
+                }
+            }
+            joinAll(servers)
+            queue.saveTimings()
+        } catch (t: Throwable) {
+            failures += t
+        }
+        // Specs no server took: every server failed to start, or the configuration is broken.
+        val leftover = queue?.drain() ?: specs
+        val cause = failures.firstOrNull() ?: IllegalStateException("No test server was available to run this spec")
+        leftover.forEach {
+            listener.executionStarted(it)
+            listener.executionFinished(it, TestExecutionResult.failed(cause))
+        }
+        return failures.firstOrNull()?.takeIf { leftover.isEmpty() }
+    }
+
+    /** Waits for every server, even when interrupted: each one still has to stop its process and report its specs. */
+    private fun joinAll(threads: List<Thread>) {
+        var interrupted = false
+        for (t in threads) {
+            while (t.isAlive) {
+                try {
+                    t.join()
+                } catch (_: InterruptedException) {
+                    interrupted = true
                 }
             }
         }
-        listener.executionFinished(root, TestExecutionResult.successful())
+        if (interrupted) Thread.currentThread().interrupt()
     }
 
     companion object {

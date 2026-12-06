@@ -19,11 +19,17 @@ internal class RuntimeChannel(private val socket: Socket) : AutoCloseable {
 
     fun hello() = send(Wire.HELLO) { writeInt(Wire.VERSION) }
 
-    fun readRun(): List<SpecSelection> {
-        val type = input.readInt()
-        check(type == Wire.RUN) { "Expected RUN, got $type" }
-        return List(input.readInt()) {
-            SpecSelection(input.readUTF(), List(input.readInt()) { input.readPath() })
+    /**
+     * Asks the engine for the next spec, or null when there is none left. The engine hands specs
+     * to whichever server asks first, so parallel servers share one queue. It answers at once, so
+     * blocking the main thread for the round trip is fine.
+     */
+    fun next(): SpecSelection? {
+        send(Wire.NEXT) {}
+        return when (val type = input.readInt()) {
+            Wire.SPEC -> SpecSelection(input.readUTF(), List(input.readInt()) { input.readPath() })
+            Wire.END -> null
+            else -> error("Expected SPEC or END, got $type")
         }
     }
 

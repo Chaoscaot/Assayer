@@ -8,7 +8,7 @@ import java.io.DataOutputStream
  * Paths are `[specClassName, container..., testName]`.
  */
 internal object Wire {
-    const val VERSION = 1
+    const val VERSION = 2
 
     // runtime -> engine
     const val HELLO = 1
@@ -17,9 +17,12 @@ internal object Wire {
     const val SKIPPED = 4
     const val DONE = 5
     const val REPORT = 6
+    /** Asks for the next spec to run; the engine answers [SPEC] or [END]. */
+    const val NEXT = 7
 
     // engine -> runtime
-    const val RUN = 100
+    const val SPEC = 100
+    const val END = 101
 
     const val STATUS_SUCCESSFUL = 0
     const val STATUS_FAILED = 1

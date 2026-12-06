@@ -93,9 +93,12 @@ internal class FakeClient(val name: String, private val information: ClientInfor
     /**
      * Suspends until every packet the server sent before this call has reached this client.
      * The server sends a ping with a unique id over the same ordered connection; once the client
-     * sees it, everything sent earlier has been recorded. This must not block the main thread:
-     * Paper queues packets behind ones that are not ready yet (chunks waiting for light) and only
-     * drains that queue while the server ticks.
+     * sees it, everything sent earlier has been recorded. The flushed ping usually arrives within
+     * microseconds, so the main thread waits up to [QUICK_SYNC_MILLIS] for it instead of resuming
+     * a tick later. It must not wait longer: Paper queues packets behind ones that are not ready yet
+     * (chunks waiting for light) and only drains that queue while the server ticks, so then this
+     * suspends while the server keeps ticking. So it does not wait for a tick; scheduled work
+     * needs `eventually` or `nextTick`.
      */
     suspend fun sync(server: MinecraftServer) {
         if (!isConnected) return
@@ -104,7 +107,12 @@ internal class FakeClient(val name: String, private val information: ClientInfor
         val future = CompletableFuture<Unit>()
         pendingSyncs[id] = future
         try {
-            player.connection.send(ClientboundPingPacket(id))
+            // Flushed, so the ping and everything before it leave now instead of at the end of the tick.
+            player.connection.connection.send(ClientboundPingPacket(id), null, true)
+            try {
+                future.get(QUICK_SYNC_MILLIS, TimeUnit.MILLISECONDS)
+            } catch (_: java.util.concurrent.TimeoutException) {
+            }
             withTimeoutOrNull(10.seconds) { future.await() }
                 ?: throw IllegalStateException("Client $name did not receive packets within 10s")
         } finally {
@@ -202,8 +210,10 @@ internal class FakeClient(val name: String, private val information: ClientInfor
         val clientAddress = connection.channel.localAddress()
         val connections = MinecraftServer.getServer().connection.connections
         while (System.nanoTime() < deadline) {
+            // Match on the address field, not the channel: channelActive sets the channel first and
+            // the address right after, and a patch in between would be overwritten.
             val serverSide = synchronized(connections) {
-                connections.firstOrNull { it.channel?.remoteAddress() == clientAddress }
+                connections.firstOrNull { it.address == clientAddress }
             }
             if (serverSide != null) {
                 serverSide.address = InetSocketAddress("127.0.0.1", 40000 + (clientIds.incrementAndGet() % 20000))
@@ -254,6 +264,7 @@ internal class FakeClient(val name: String, private val information: ClientInfor
 
     companion object {
         private val SYNC_IDS = AtomicInteger(-1_000_000)
+        private const val QUICK_SYNC_MILLIS = 5L
         private val clientIds = AtomicInteger()
 
         fun offlineUuid(name: String): UUID = UUID.nameUUIDFromBytes("OfflinePlayer:$name".toByteArray(Charsets.UTF_8))

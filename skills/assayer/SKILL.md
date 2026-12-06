@@ -168,15 +168,16 @@ Filtering works per spec class. To narrow further, give tests a tag and register
 task (see [reference.md](reference.md#running-subsets)).
 
 The first run downloads and patches Paper (cached in `~/.gradle/caches/assayer`). After that,
-server startup adds about 7 seconds per run, not per test.
+server startup adds about 5 seconds per run, not per test. The first run on a machine also records
+a startup cache, which adds about 15 seconds once.
 
 When a test fails, read the evidence instead of guessing:
 
 | What | Where |
 |------|-------|
 | Assertion message, expected/actual, stack trace | `build/test-results/<task>/TEST-<fully.qualified.Spec>.xml` |
-| Server console of the last run | `build/assayer/server/logs/latest.log` |
-| Raw server process output, including early startup | `build/assayer/server/logs/assayer-server.log` |
+| Server console of the last run | `build/assayer/server/logs/latest.log` (parallel servers: also `server-2/`, `server-3/`, ...) |
+| Raw server process output, including early startup | `build/assayer/server/logs/assayer-server.log` (same for the other server directories) |
 
 Common failure messages:
 
@@ -196,14 +197,18 @@ you can name why that was not possible.
 
 ## Limits to plan around
 
-- One server per run. Specs run one after another; world changes persist between tests. Keep
-  Gradle's `maxParallelForks` at 1 and do not start two test runs of one project at once; they
-  share `build/assayer/server`.
+- One server runs all specs unless the build sets `parallelServers`. Then specs are spread over
+  that many servers; each is a JVM with `jvmArgs`, and fixed ports (`rcon.port`, plugin web
+  servers) or external databases are shared and can collide. A spec runs on one server, its tests
+  in order; world changes persist between the tests and specs of one server. Never make one spec
+  depend on another. To find which server ran a spec, search the `latest.log` files for its test
+  player names or messages. Keep Gradle's `maxParallelForks` at 1 and do not start two test runs
+  of one project at once; they share `build/assayer/server*`.
 - The world is reset every run, but the rest of `build/assayer/server` is not: plugin data
   folders (saved `config.yml`, databases), `ops.json` and ban lists survive. Put configs the tests
   rely on in `src/test/server` (same layout as the server directory, e.g.
   `plugins/<PluginName>/config.yml`); they are copied in every run. Otherwise, after changing a
-  default config or database schema, delete `build/assayer/server/plugins/<PluginName>`. For a
+  default config or database schema, delete `build/assayer/server*/plugins/<PluginName>`. For a
   full reset, including ops and bans, run `./gradlew clean`.
 - Tests that need a prepared map get it from `src/test/world`, a world folder copied as the main
   world before each run (with `freshWorld`, the default); `worldName` sets the world's name. Since Minecraft 26.1, `world.worldFolder`

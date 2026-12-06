@@ -22,8 +22,8 @@ internal class TestRunner(
 ) {
     private var testIndex = 0
 
-    suspend fun run(specs: List<SpecSelection>) {
-        for (selection in specs) runSpec(selection)
+    suspend fun run() {
+        while (true) runSpec(channel.next() ?: return)
     }
 
     private suspend fun runSpec(selection: SpecSelection) {
