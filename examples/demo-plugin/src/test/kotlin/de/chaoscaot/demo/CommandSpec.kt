@@ -11,6 +11,7 @@ import de.chaoscaot.assayer.shouldContainMessage
 import de.chaoscaot.assayer.shouldContainText
 import de.chaoscaot.assayer.shouldHaveText
 import de.chaoscaot.assayer.shouldNotContainMessage
+import de.chaoscaot.assayer.shouldStartWith
 import org.bukkit.event.player.PlayerCommandPreprocessEvent
 
 /** Integration tests: commands registered through Brigadier, run by console and players. */
@@ -20,7 +21,7 @@ class CommandSpec : PaperSpec({
     describe("/greet") {
         test("greets the console") {
             val result = console("greet")
-            result.output shouldContain "Hello"
+            result.output shouldBe "Hello, console!"
         }
 
         test("greets the player who runs it") {
@@ -48,6 +49,10 @@ class CommandSpec : PaperSpec({
             val event = expectEvent<PlayerCommandPreprocessEvent> { alice.command("greet") }
             event.message shouldBe "/greet"
         }
+    }
+
+    test("captures vanilla command feedback on the console") {
+        console("difficulty").output shouldStartWith "The difficulty is"
     }
 
     describe("/heal") {

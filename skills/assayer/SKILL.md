@@ -221,7 +221,8 @@ you can name why that was not possible.
 - Paper plugins (`paper-plugin.yml`) cannot be disabled and re-enabled in the same server.
   `restart(plugin)` only works for `plugin.yml` plugins. Test `onDisable` logic by calling the
   code it calls.
-- `console("cmd")` uses a sender with console permissions that is not a `ConsoleCommandSender`.
+- `console("cmd")` runs as the real `ConsoleCommandSender` and captures only what the console
+  prints during the call, as plain text: no colours, nothing sent later or from another thread.
 - Raw packet access (`packets<T>()`, `receivePacket`) needs server internals, which are not on the
   test classpath. Use the typed accessors.
 - Another Minecraft version needs a matching Assayer release. Other builds of 26.3 probably work.
