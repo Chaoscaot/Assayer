@@ -38,8 +38,12 @@ internal class SpecQueue(specs: List<SpecDescriptor>, private val timingsFile: F
             timingsFile.parentFile.mkdirs()
             // Parallel forks write this file too; replace it whole so nobody reads half of it.
             val tmp = File(timingsFile.parentFile, "${timingsFile.name}.${ProcessHandle.current().pid()}.tmp")
-            tmp.writer().use { p.store(it, "Spec durations of the last Assayer run, used to start slow specs first") }
-            replaceFile(tmp, timingsFile)
+            try {
+                tmp.writer().use { p.store(it, "Spec durations of the last Assayer run, used to start slow specs first") }
+                replaceFile(tmp, timingsFile)
+            } finally {
+                tmp.delete()
+            }
         }
     }
 

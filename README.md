@@ -301,8 +301,8 @@ src/test/world/
 
 Since Minecraft 26.1, `world.worldFolder` is `dimensions/minecraft/overworld` inside the world, so
 plugin data stored "in the world folder" belongs there. The easiest way to make a template is to
-let a test server write the world and copy `<worldName>` out of a `build/assayer/server*` directory (without `players/`
-and `session.lock`). Going by Paper 26.3's migration code (not
+let a test server write the world and copy `<worldName>` out of a `build/assayer/server*`
+directory (without `players/` and `session.lock`). Going by Paper 26.3's migration code (not
 tested with a real older world), Paper migrates a world with `region/` next to `level.dat` every
 time the template is copied in. It moves Minecraft's own files and leaves everything else in the
 world root, where `world.worldFolder` no longer points.
@@ -315,8 +315,8 @@ that would change what the harness manages are rejected: the world and plugin di
 `--spigot-settings`, `--paper-dir`), `--online-mode`, `--port` and `--host`.
 
 Each server takes the first free directory of `build/assayer/server`, `server-2`, `server-3` and
-so on (see [Parallel servers](#parallel-servers-and-startup-cache)). Paper's patched jar and libraries are cached in `~/.gradle/caches/assayer`, so only the
-first run downloads anything.
+so on (see [Parallel servers](#parallel-servers-and-startup-cache)). Paper's patched jar and
+libraries are cached in `~/.gradle/caches/assayer`, so only the first run downloads anything.
 
 ### Parallel servers and startup cache
 
@@ -339,8 +339,8 @@ per directory, and which directory a server gets can change from run to run. On 
 without file locks (some network mounts), only the servers of one test JVM are kept apart.
 
 The servers start Paper's jars directly instead of through Paperclip, so the JVM can map a class
-data sharing archive of the classes Paper loads. The first run records it when server 1 stops,
-which adds about 15 seconds once per JDK, Paper build and `jvmArgs` (once per fork with
+data sharing archive of the classes Paper loads. The first run records it when the first server of each test JVM
+stops, which adds about 15 seconds once per JDK, Paper build and `jvmArgs` (once per fork with
 `maxParallelForks`). The archives live in
 `~/.gradle/caches/assayer/bundler/<version>/cds` (the newest three are kept). Any class data
 sharing flag in `jvmArgs`, such as `-Xshare:off`, turns this off. Runs on CI (the `CI` environment

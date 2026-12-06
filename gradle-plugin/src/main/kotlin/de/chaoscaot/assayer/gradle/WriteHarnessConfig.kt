@@ -93,19 +93,24 @@ abstract class WriteHarnessConfig : DefaultTask() {
         // Replaced whole: a test run of another Gradle invocation may be reading it right now.
         val target = outputFile.get().asFile.apply { parentFile.mkdirs() }
         val tmp = File(target.parentFile, "${target.name}.${ProcessHandle.current().pid()}.tmp").apply { writeText(text) }
-        // Windows refuses to replace a file for the moment another process reads it, so retry briefly.
-        for (attempt in 1..20) {
-            try {
+        // Windows refuses to replace a file for the moment another process (a reader, a virus
+        // scanner) has it open, so retry briefly.
+        try {
+            for (attempt in 1..20) {
                 try {
-                    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                } catch (_: AtomicMoveNotSupportedException) {
-                    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    try {
+                        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    } catch (_: AtomicMoveNotSupportedException) {
+                        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    }
+                    return
+                } catch (e: java.nio.file.FileSystemException) {
+                    if (attempt == 20 || e is java.nio.file.NoSuchFileException) throw e
+                    Thread.sleep(50)
                 }
-                return
-            } catch (e: java.nio.file.AccessDeniedException) {
-                if (attempt == 20) throw e
-                Thread.sleep(50)
             }
+        } finally {
+            tmp.delete()
         }
     }
 }

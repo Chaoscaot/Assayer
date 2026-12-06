@@ -7,6 +7,7 @@ import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.WRITE
+import kotlin.math.abs
 
 /**
  * A server directory one server holds while it runs. Each server takes the first free one of
@@ -48,10 +49,11 @@ internal class ServerSlot private constructor(val dir: File, private val lock: F
                         null
                     } catch (_: IOException) {
                         channel.close()
+                        if (serverRunning(dir)) continue
                         held += dir
                         return ServerSlot(dir, null)
                     } ?: continue
-                    if (runCatching { serverRunning(dir) }.getOrDefault(false)) {
+                    if (serverRunning(dir)) {
                         lock.channel().close()
                         continue
                     }
@@ -67,14 +69,20 @@ internal class ServerSlot private constructor(val dir: File, private val lock: F
             File(dir.parentFile, "${dir.name}.pid").writeText("${process.pid()} ${startTime(process.toHandle())}")
         }
 
-        /** Whether the server last started in [dir] still runs, for example after its test JVM was killed. */
-        private fun serverRunning(dir: File): Boolean {
+        /**
+         * Whether the server last started in [dir] may still run, for example after its test JVM was
+         * killed. When unsure it says yes, which only costs skipping one directory.
+         */
+        private fun serverRunning(dir: File): Boolean = runCatching {
             val (pid, started) = File(dir.parentFile, "${dir.name}.pid").takeIf { it.isFile }?.readText()?.trim()?.split(' ')
                 ?.takeIf { it.size == 2 } ?: return false
-            val process = pid.toLongOrNull()?.let { ProcessHandle.of(it).orElse(null) } ?: return false
-            // The start time tells the server apart from an unrelated process that got the same id later.
-            return process.isAlive && startTime(process) == started
-        }
+            val process = pid.toLongOrNull()?.let { ProcessHandle.of(it).orElse(null) }?.takeIf { it.isAlive } ?: return false
+            // The start time tells the server apart from an unrelated process that got the same id
+            // later. JVMs compute it from the boot time they read, which can drift by a second.
+            val recorded = started.toLongOrNull() ?: return true
+            val now = startTime(process).toLongOrNull() ?: return true
+            abs(recorded - now) <= 2000
+        }.getOrDefault(true)
 
         private fun startTime(process: ProcessHandle) = process.info().startInstant().map { it.toEpochMilli().toString() }.orElse("?")
     }

@@ -197,14 +197,16 @@ you can name why that was not possible.
 
 ## Limits to plan around
 
-- One server runs all specs unless the build sets `parallelServers`. Then specs are spread over
-  that many servers; each is a JVM with `jvmArgs`, and fixed ports (`rcon.port`, plugin web
-  servers) or external databases are shared and can collide. A spec runs on one server, its tests
-  in order; world changes persist between the tests and specs of one server. Never make one spec
-  depend on another. To find which server ran a spec, search the newest `latest.log` files for
-  its test player names or messages; older ones may be left from earlier runs. Gradle's `maxParallelForks` and a second test run started at the
-  same time work too: every server locks the first free `build/assayer/server*` directory, so
-  which directory a spec's server gets can change between runs.
+- One server runs all specs unless the build sets `parallelServers` or Gradle's
+  `maxParallelForks` (every fork starts its own servers). Then specs are spread over several
+  servers; each is a JVM with `jvmArgs`, and fixed ports (`rcon.port`, plugin web servers) or
+  external databases are shared and can collide. A spec runs on one server, its tests in order;
+  world changes persist between the tests and specs of one server. Never make one spec depend on
+  another. A second test run started at the same time works too: every server locks the first
+  free `build/assayer/server*` directory, so which directory a spec's server gets can change
+  between runs. A server crash names its log file. Otherwise, to find which server ran a spec,
+  search the newest `latest.log` files for its test player names or messages; older ones may be
+  left from earlier runs, newer ones from a run going on at the same time.
 - The world is reset every run (with `freshWorld`, the default), but the rest of each
   `build/assayer/server*` directory is not: plugin data
   folders (saved `config.yml`, databases), `ops.json` and ban lists survive. Put configs the tests
