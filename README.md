@@ -86,7 +86,8 @@ The generated harness plugin declares your plugin as a dependency with `join-cla
 Test classes therefore see the exact `Class` objects of your loaded plugin, and
 `plugin<YourPlugin>()` returns the live instance.
 
-Fake players connect through an in-memory Netty channel. Each one runs handshake, login,
+Fake players connect through an in-memory Netty channel (loopback TCP before 26.3, see
+[older Paper versions](skills/assayer/reference.md#older-paper-versions)). Each one runs handshake, login,
 configuration and play like a vanilla client, so `AsyncPlayerPreLoginEvent`, whitelist checks,
 player data loading and join listeners all happen for real. The client answers keep-alives,
 pings, teleport confirmations, chunk batches, known packs and the code of conduct, and reports
