@@ -186,7 +186,7 @@ Common failure messages:
 | `ServerCrashedException` on every spec | server did not start or the harness plugin did not load; read `assayer-server.log` (missing dependency plugin, bad plugin descriptor, constructor or `onLoad` threw, missing Kotlin stdlib) |
 | `NoClassDefFoundError` for your plugin's classes | `onEnable` threw and Bukkit disabled the plugin; tests still run, and ones that only check unchanged state can pass. `latest.log` shows `Error occurred while enabling` |
 | Gradle: `TestEngine with ID 'assayer' failed to discover tests` | discovery itself broke, e.g. a tag that is not a valid JUnit tag (spaces); rerun with `--stacktrace` |
-| `No Assayer config found` | the specs ran outside Gradle without a config; run them with `./gradlew test`, or `./gradlew assayerConfig` once before another runner |
+| `No Assayer config found` | the specs ran outside Gradle without a config; run them with `./gradlew test`, or run `./gradlew assayerConfig` before each run with another runner (the server runs the jar and test classes that task built) |
 | one failure named after the spec class | the constructor threw during discovery: Bukkit call outside `test {}`, `Duplicate name`, no no-arg constructor |
 | `Test timed out after 30s` | a wait never finished; raise `timeout =` only if the test is slow on purpose |
 | `The server stopped while tests were running` | crash, `System.exit`, out of memory, or Paper's watchdog after the main thread blocked (thread dump in `latest.log`) |

@@ -8,21 +8,23 @@ import java.io.File
  */
 internal object ConfigFinder {
     private const val CONFIG = "build/assayer/config.properties"
-    private val SETTINGS = listOf("settings.gradle.kts", "settings.gradle")
+    /** A Gradle project's directory: the search ends there, so one project never takes another's config. */
+    private val PROJECT_FILES = listOf("build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle")
 
     /**
      * The nearest `build/assayer/config.properties` above where [specs] were loaded from, else above
-     * the working directory. The search stops at the root of the Gradle build.
+     * the working directory, within one Gradle project. Null when a spec's project has none.
      */
     fun find(specs: Collection<Class<*>>): File? {
-        val fromSpecs = specs.mapNotNull { location(it)?.let(::nearest) }.distinct()
-        check(fromSpecs.size <= 1) {
+        val locations = specs.mapNotNull(::location)
+        val configs = if (locations.isEmpty()) listOf(nearest(File(System.getProperty("user.dir")))) else locations.map(::nearest)
+        if (null in configs) return null
+        val distinct = configs.filterNotNull().distinct()
+        check(distinct.size == 1) {
             "These specs belong to different Gradle projects, each with its own Assayer config: " +
-                "${fromSpecs.joinToString()}. Run one project's specs at a time."
+                "${distinct.joinToString()}. Run one project's specs at a time."
         }
-        val config = fromSpecs.singleOrNull() ?: nearest(File(System.getProperty("user.dir")))
-        if (config != null) warnIfStale(config, specs)
-        return config
+        return distinct.single().also { warnIfStale(it, specs) }
     }
 
     fun missing(specs: Collection<Class<*>>): String =
@@ -38,7 +40,7 @@ internal object ConfigFinder {
         var dir: File? = start.absoluteFile
         while (dir != null) {
             File(dir, CONFIG).takeIf { it.isFile }?.let { return it }
-            if (SETTINGS.any { File(dir, it).isFile }) return null
+            if (PROJECT_FILES.any { File(dir, it).isFile }) return null
             dir = dir.parentFile
         }
         return null
@@ -56,8 +58,9 @@ internal object ConfigFinder {
         }
         if (newer.isEmpty()) return
         System.err.println(
-            "[Assayer] ${newer.joinToString { it.simpleName }} changed after Gradle wrote $config. The server " +
-                "runs the plugin jar and test classes of that Gradle run; run ./gradlew assayerConfig to update them.",
+            "[Assayer] ${newer.joinToString { it.simpleName }} compiled after Gradle wrote $config. The server " +
+                "runs the plugin jar and test classes of that Gradle run, which may be older; run the Gradle task " +
+                "assayerConfig before the tests to update them.",
         )
     }
 }
