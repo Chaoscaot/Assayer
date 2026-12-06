@@ -232,5 +232,7 @@ you can name why that was not possible.
   during the call (including `Bukkit.broadcast` messages) as plain text: no colours, nothing sent
   later or from another thread.
 - Raw packet access (`packets<T>()`, `receivePacket`) needs server internals, which are not on the
-  test classpath. Use the typed accessors.
+  test classpath. Use the typed accessors: chat, action bars, titles, sounds, particles, resource
+  packs, boss bars, sidebar/scoreboard and tab list. Entity metadata, single-client block changes
+  and custom payloads have no typed accessor yet.
 - Another Minecraft version needs a matching Assayer release. Other builds of 26.3 probably work.

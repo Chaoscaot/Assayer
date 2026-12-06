@@ -287,7 +287,10 @@ suspend fun Player.sounds(): List<Key> =
 /** Reason shown on the disconnect screen if the player was kicked, else null. */
 val Player.kickReason: Component? get() = client.disconnectReason
 
-/** Forgets every packet received so far, so later assertions only see new ones. */
+/**
+ * Forgets every packet received so far, so later assertions only see new ones. What the client
+ * currently shows ([bossBars], [clientScoreboard], [tabListHeader]) stays as it is.
+ */
 suspend fun Player.clearReceived() {
     client.sync(runtime.nms)
     client.received.clear()
@@ -297,6 +300,14 @@ suspend fun Player.clearReceived() {
 suspend fun Player.quit() {
     client.disconnect()
     while (isOnline) de.chaoscaot.assayer.internal.runtime.awaitTicks(runtime.plugin, 1)
+}
+
+/** Packets that make up what the client shows now, oldest first. Kept across [clearReceived]. */
+internal suspend fun Player.shownStatePackets(): List<Packet<*>> {
+    val c = client
+    c.sync(runtime.nms)
+    // One snapshot: toList() reads size then index, which races with a clear on reconfiguration.
+    return ArrayList(c.shownState)
 }
 
 // ---- helpers ----
