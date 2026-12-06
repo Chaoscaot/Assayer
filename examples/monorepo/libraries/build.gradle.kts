@@ -10,6 +10,8 @@ dependencies {
     // list, so tests share the plugin's copy without providedByPlugin.
     compileOnly("org.apache.commons:commons-collections4:4.4")
     testImplementation("org.apache.commons:commons-collections4:4.4")
+    // This project stays on JUnit 5; Assayer runs on the Platform version the build already has.
+    testImplementation("org.junit.jupiter:junit-jupiter:5.14.1")
 }
 
 kotlin { jvmToolchain(25) }

@@ -44,6 +44,7 @@ tasks.processResources {
         "paperVersion" to PaperTarget.VERSION,
         "paperBuild" to PaperTarget.BUILD.toString(),
         "paperApi" to PaperTarget.API,
+        "junitPlatformMin" to JUnitTarget.MIN,
     )
     inputs.properties(props)
     filesMatching("assayer-build.properties") { expand(props) }

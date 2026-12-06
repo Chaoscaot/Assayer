@@ -18,5 +18,7 @@ dependencies {
     compileOnly("io.papermc.paper:paper-api:${PaperTarget.API}")
 
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-    implementation("org.junit.platform:junit-platform-engine:6.1.3")
+    // The oldest supported Platform: the engine only uses API every supported version has, and a
+    // project on JUnit 5 keeps its own version (see JUnitTarget).
+    implementation("org.junit.platform:junit-platform-engine:${JUnitTarget.MIN}")
 }

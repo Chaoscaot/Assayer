@@ -9,7 +9,7 @@ Assayer runs your specs inside a real Paper server that Gradle starts for you. P
 headless clients that log in over the real protocol, so a green spec shows the behaviour it
 asserts happens in a running server, not against a mock.
 
-Built for Paper 26.3 build 273, Java 25, Gradle 9, JUnit Platform 6 and Kotlin 2.4. The plugin
+Built for Paper 26.3 build 273, Java 25, Gradle 9, JUnit 5.8.2+ or 6 and Kotlin 2.4. The plugin
 under test may be Java or Kotlin; the specs are Kotlin.
 
 ## 1. Set up the project
@@ -54,9 +54,14 @@ repositories, set `configureDependencies = false` and declare:
 dependencies {
     testImplementation("de.chaoscaot.assayer:harness:0.1.0")
     testImplementation("io.papermc.paper:paper-api:26.3.build.273-stable")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3") // 1.x.y on JUnit 5.x.y
 }
 ```
+
+On JUnit 5, use the launcher that matches the project's Jupiter (`1.12.2` for Jupiter `5.12.2`).
+With the plugin's dependencies, the launcher follows the JUnit version the build already has,
+including JUnit that comes through `kotlin("test")`, so do not upgrade a project to JUnit 6 for
+Assayer. A build without any JUnit runs on Platform 1.8.2, the oldest the engine supports.
 
 Packaging rules:
 
@@ -148,7 +153,7 @@ Pick the cheapest kind of test that proves the behaviour:
 
 | Behaviour | Test style |
 |-----------|------------|
-| Pure logic, no Bukkit types | plain JUnit Jupiter test in the same source set, no server; needs `testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")` |
+| Pure logic, no Bukkit types | plain JUnit Jupiter test in the same source set, no server; needs `testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")`, or the 5.x version the project already uses |
 | One class against real Bukkit objects | `PaperSpec` calling the class directly |
 | Commands (Brigadier and `plugin.yml`/CommandMap ones alike), events, config, scheduler wired together | `console(...)`, `player.command(...)`, `player.tabComplete(...)`, `expectEvent`, `recordEvents`, `callEvent` |
 | What a player does and sees | `player()` plus client actions and received-packet accessors |
@@ -186,6 +191,7 @@ Common failure messages:
 | `ServerCrashedException` on every spec | server did not start or the harness plugin did not load; read `assayer-server.log` (missing dependency plugin, bad plugin descriptor, constructor or `onLoad` threw, missing Kotlin stdlib) |
 | `NoClassDefFoundError` for your plugin's classes | `onEnable` threw and Bukkit disabled the plugin; tests still run, and ones that only check unchanged state can pass. `latest.log` shows `Error occurred while enabling` |
 | Gradle: `TestEngine with ID 'assayer' failed to discover tests` | discovery itself broke, e.g. a tag that is not a valid JUnit tag (spaces); rerun with `--stacktrace` |
+| Gradle: `TestEngine with ID 'junit-jupiter' (or another engine) failed to discover tests` | rerun with `--stacktrace`. If the cause mentions unaligned versions, or `junit-platform-launcher` on the test runtime classpath is older than `junit-platform-engine`, JUnit came from a repository without Gradle module metadata (`.module` files), such as a `mavenLocal()` filled by Maven; declare `testRuntimeOnly("org.junit.platform:junit-platform-launcher:<Platform version>")` (`1.12.2` for Jupiter `5.12.2`, `6.1.3` for `6.1.3`) |
 | `No Assayer config found` | the specs ran outside Gradle without a config; run them with `./gradlew test`, or run `./gradlew assayerConfig` before each run with another runner (the server runs the jar and test classes that task built) |
 | one failure named after the spec class | the constructor threw during discovery: Bukkit call outside `test {}`, `Duplicate name`, no no-arg constructor |
 | `Test timed out after 30s` | a wait never finished; raise `timeout =` only if the test is slow on purpose |
