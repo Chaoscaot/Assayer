@@ -62,11 +62,12 @@ class HarnessPlugin : JavaPlugin() {
         })
     }
 
-    private companion object {
-        const val ORPHAN_SHUTDOWN_MILLIS = 60_000L
-    }
-
     override fun onDisable() {
         channel?.close()
+    }
+
+    private companion object {
+        /** A normal shutdown takes a few seconds; one that takes longer is stuck, e.g. on a blocked main thread. */
+        const val ORPHAN_SHUTDOWN_MILLIS = 20_000L
     }
 }
