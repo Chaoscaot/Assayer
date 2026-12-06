@@ -306,7 +306,8 @@ suspend fun Player.quit() {
 internal suspend fun Player.shownStatePackets(): List<Packet<*>> {
     val c = client
     c.sync(runtime.nms)
-    return c.shownState.toList()
+    // One snapshot: toList() reads size then index, which races with a clear on reconfiguration.
+    return ArrayList(c.shownState)
 }
 
 // ---- helpers ----
