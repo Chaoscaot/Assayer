@@ -42,7 +42,7 @@ server's JVM in the same directory.
 | `origin` | loaded ground location, unique per test |
 | `testPath` | display path, e.g. `ShopSpec > /shop > opens` |
 | `plugin<T>()`, `plugin("Name")` | live plugin instance |
-| `restart(plugin)` | always fails (Paper closes a disabled plugin's class loader); use `restartServer()` in the spec |
+| `restart(plugin)` | doesn't compile in Kotlin; already compiled callers fail (Paper closes a disabled plugin's class loader). Use `restartServer()` in the spec |
 | `player(name) { ... }` | join a fake client, wait until loaded, fail if denied |
 | `join(name) { ... }` | returns `JoinResult.Joined(player)` or `JoinResult.Denied(reason)` |
 | `players` | players this test created that are still online |
@@ -115,6 +115,9 @@ returns. Call them on the main thread (test bodies already are).
 
 ## What the client received (suspending)
 
+Paper sends queued packets only while the server ticks, so these calls suspend until the client
+has seen everything sent so far instead of blocking the main thread, which could deadlock.
+
 | Call | Returns |
 |------|---------|
 | `messages()` | chat box lines (system and player chat) as Adventure `Component`s, oldest first |
@@ -179,7 +182,7 @@ assayer {
     pluginJar = tasks.named<Jar>("myJar").flatMap { it.archiveFile }   // default: jar, or shadowJar if `com.gradleup.shadow` is applied
     extraPlugins.from(file("libs/LuckPerms.jar"))   // for another project's plugin: dependencies { assayerPlugin(project(":shared")) }
     serverProperties.put("difficulty", "hard")  // wins over src/test/server/server.properties
-    serverFiles.from(file("src/shared-server")) // default: src/test/server; copied into the server dir, later ones win
+    serverFiles.setFrom("src/shared-server", "src/test/server") // default: src/test/server; copied in order, so src/test/server wins
     worldTemplate = file("src/test/world")    // default if it exists: world folder copied as the main world; worldTemplate.unsetConvention() turns it off
     worldName = "world"                       // main world's name, Bukkit.getWorlds()[0].name; a level-name in serverProperties wins
     serverArgs = listOf("--max-players=150")  // Paper arguments; ones that move worlds, plugins or configs are rejected
@@ -275,8 +278,8 @@ longer points.
 
 ## Parallel servers and startup cache
 
-By default one server runs every spec in discovery order. With `parallelServers` above 1, that
-many servers take specs from a shared queue, slowest first by
+By default one server runs every spec in discovery order. With `parallelServers` above 1, up to
+that many servers (no more than there are specs) take specs from a shared queue, slowest first by
 the previous run's timings (`build/assayer/spec-durations.properties`). Each server is its own JVM
 with `jvmArgs`, so plan memory for all of them. Fixed ports (RCON, Query, plugin web servers,
 Votifier) collide: leave them off, give plugins port 0 where they accept it, or run those tests on
@@ -303,7 +306,8 @@ with a Java agent or debugger use an existing archive but never record one. Dele
 
 With `fastForwardTicks = true`, ticks run back to back, up to 1000 a second, while a test waits in
 `awaitTicks`, `nextTick`, `awaitCondition` or `eventually`. The tick rate stays 20 and players get
-no tick-rate packet, but `Bukkit.getTPS()` reads higher. Joining, teleport confirmation and
+no tick-rate packet, but `Bukkit.getTPS()` reads higher. Tick-based code (scheduled tasks, growth)
+sees the same ticks as before, in less wall-clock time. Joining, teleport confirmation and
 `measureTicks` run at normal speed. What runs on the clock doesn't speed up, so leave the option
 off for tests that measure real time against ticks:
 

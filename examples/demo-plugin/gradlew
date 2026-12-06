@@ -9,4 +9,7 @@ while [ -h "$app_path" ]; do
         *) app_path=${app_path%"${app_path##*/}"}$link ;;
     esac
 done
-. "${app_path%"${app_path##*/}"}../../gradlew"
+dir=${app_path%"${app_path##*/}"}
+# Copied out of the repository: run this example's wrapper jar directly.
+[ -f "${dir}../../gradlew" ] || exec "${JAVA_HOME:+$JAVA_HOME/bin/}java" -jar "${dir}gradle/wrapper/gradle-wrapper.jar" "$@"
+. "${dir}../../gradlew"
