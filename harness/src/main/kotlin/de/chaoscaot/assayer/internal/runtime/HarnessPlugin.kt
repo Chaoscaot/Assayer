@@ -15,6 +15,23 @@ import java.util.logging.Level
 class HarnessPlugin : JavaPlugin() {
     private var channel: RuntimeChannel? = null
 
+    override fun onLoad() {
+        // A test JVM that was killed can't stop its server, so the server stops itself. Until it
+        // has, ServerSlot keeps other runs out of its directory. onLoad runs before the worlds load.
+        System.getProperty("assayer.enginePid")?.toLongOrNull()?.let { pid ->
+            val engine = ProcessHandle.of(pid)
+            if (engine.isEmpty) Runtime.getRuntime().halt(1)
+            engine.get().onExit().thenRun {
+                // Shut down normally, so the world and plugin data are saved; halt if that hangs.
+                Thread({
+                    Thread.sleep(ORPHAN_SHUTDOWN_MILLIS)
+                    Runtime.getRuntime().halt(1)
+                }, "assayer-orphan-halt").apply { isDaemon = true }.start()
+                server.shutdown()
+            }
+        }
+    }
+
     override fun onEnable() {
         val runtime = HarnessRuntime(this)
         HarnessRuntime.install(runtime)
@@ -47,5 +64,10 @@ class HarnessPlugin : JavaPlugin() {
 
     override fun onDisable() {
         channel?.close()
+    }
+
+    private companion object {
+        /** Room for a slow save; a shutdown that takes longer is stuck, e.g. on a blocked main thread. */
+        const val ORPHAN_SHUTDOWN_MILLIS = 60_000L
     }
 }

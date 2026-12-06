@@ -176,7 +176,7 @@ When a test fails, read the evidence instead of guessing:
 | What | Where |
 |------|-------|
 | Assertion message, expected/actual, stack trace | `build/test-results/<task>/TEST-<fully.qualified.Spec>.xml` |
-| Server console of the last run | `build/assayer/server/logs/latest.log` (parallel servers: also `server-2/`, `server-3/`, ...) |
+| Server console of the last run | `build/assayer/server/logs/latest.log` (parallel servers, forks or concurrent runs: also `server-2/`, `server-3/`, ...; take the newest) |
 | Raw server process output, including early startup | `build/assayer/server/logs/assayer-server.log` (same for the other server directories) |
 
 Common failure messages:
@@ -197,19 +197,25 @@ you can name why that was not possible.
 
 ## Limits to plan around
 
-- One server runs all specs unless the build sets `parallelServers`. Then specs are spread over
-  that many servers; each is a JVM with `jvmArgs`, and fixed ports (`rcon.port`, plugin web
-  servers) or external databases are shared and can collide. A spec runs on one server, its tests
-  in order; world changes persist between the tests and specs of one server. Never make one spec
-  depend on another. To find which server ran a spec, search the `latest.log` files for its test
-  player names or messages. Keep Gradle's `maxParallelForks` at 1 and do not start two test runs
-  of one project at once; they share `build/assayer/server*`.
+- One server runs all specs unless the build sets `parallelServers` or Gradle's
+  `maxParallelForks` (every fork starts its own servers). Then specs are spread over several
+  servers; each is a JVM with `jvmArgs`, and fixed ports (`rcon.port`, plugin web servers) or
+  external databases are shared and can collide. A spec runs on one server, its tests in order;
+  world changes persist between the tests and specs of one server. Never make one spec depend on
+  another. A second test run started at the same time works too: every server locks the first
+  free `build/assayer/server*` directory, so which directory a spec's server gets can change
+  between runs. On a file system without file locks (some network mounts) only one test JVM may
+  run at a time. A server crash names its log file. Otherwise, to find which server ran a spec,
+  search the newest `latest.log` files for its test player names or messages; older ones may be
+  left from earlier runs, newer ones from a run going on at the same time.
 - With `fastForwardTicks = true`, ticks run back to back while a test waits for them. Tick counts
   stay right, but each tick takes about 1 ms: async work and anything on the clock gets far less
   time per tick. After async work, wait with `eventually`/`awaitCondition`, never a fixed
   `awaitTicks(n)`; tests that measure real time against ticks need the option off.
-- The world is reset every run, but the rest of `build/assayer/server` is not: plugin data
-  folders (saved `config.yml`, databases), `ops.json` and ban lists survive. Put configs the tests
+- The world is reset every run (with `freshWorld`, the default), but the rest of each
+  `build/assayer/server*` directory is not: plugin data folders (saved `config.yml`, databases),
+  `ops.json` and ban lists survive, and with `freshWorld = false` the world too. A run may land in
+  a different directory than the last one. Put configs the tests
   rely on in `src/test/server` (same layout as the server directory, e.g.
   `plugins/<PluginName>/config.yml`); they are copied in every run. Otherwise, after changing a
   default config or database schema, delete `build/assayer/server*/plugins/<PluginName>`. For a

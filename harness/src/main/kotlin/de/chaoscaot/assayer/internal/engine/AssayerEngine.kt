@@ -119,6 +119,7 @@ class AssayerEngine : TestEngine {
     private fun runOnServers(specs: List<SpecDescriptor>, listener: EngineExecutionListener): Throwable? {
         val failures = ConcurrentLinkedQueue<Throwable>()
         var queue: SpecQueue? = null
+        var runtimeJarFile: File? = null
         try {
             val config = HarnessConfig.load()
             check(config.eulaAccepted) { EULA_MESSAGE }
@@ -126,12 +127,21 @@ class AssayerEngine : TestEngine {
             val launch = ServerLaunch.prepare(config)
             val serverCount = if (launch.parallelSafe) config.parallelServers.coerceAtMost(specs.size) else 1
             queue = SpecQueue(specs, File(config.serverDir.parentFile, "spec-durations.properties"), slowestFirst = serverCount > 1)
-            // Built by the first server, after it checked the setup, and copied by the others.
-            val runtimeJar = lazy { File(config.serverDir.parentFile, "assayer-runtime.jar").also { HarnessJar.write(config, it) } }
+            // Built by the first server, after it checked the setup, and copied by the others. Named
+            // per JVM, because parallel forks and concurrent runs build their own. Killed runs leave theirs.
+            config.serverDir.parentFile.listFiles { f -> f.name.startsWith("assayer-runtime-") && f.name.endsWith(".jar") }?.forEach { jar ->
+                val pid = jar.name.removePrefix("assayer-runtime-").removeSuffix(".jar").toLongOrNull()
+                if (pid != null && ProcessHandle.of(pid).map { it.isAlive }.orElse(false) == false) jar.delete()
+            }
+            File(config.serverDir.parentFile, "assayer-runtime.jar").delete() // shared by every run before
+            val runtimeJar = File(config.serverDir.parentFile, "assayer-runtime-${ProcessHandle.current().pid()}.jar").also { runtimeJarFile = it }
+                .let { lazy { it.also { HarnessJar.write(config, it) } } }
             val servers = List(serverCount) { index ->
                 thread(name = "assayer-server-${index + 1}") {
                     try {
-                        ServerSession(config, index, launch, runtimeJar).use { it.run(queue, listener) }
+                        ServerSlot.acquire(config.serverDir).use { slot ->
+                            ServerSession(config, index, slot.dir, launch, runtimeJar).use { it.run(queue, listener) }
+                        }
                     } catch (t: Throwable) {
                         failures += t
                     }
@@ -141,6 +151,8 @@ class AssayerEngine : TestEngine {
             queue.saveTimings()
         } catch (t: Throwable) {
             failures += t
+        } finally {
+            runtimeJarFile?.delete()
         }
         // Specs no server took: every server failed to start, or the configuration is broken.
         val leftover = queue?.drain() ?: specs

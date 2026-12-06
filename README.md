@@ -254,7 +254,7 @@ assayer {
     worldTemplate = file("src/test/world")    // the default (if it exists); copied as the main world
     worldName = "world"                       // the main world's name (level-name)
     freshWorld = true                        // delete the world before each run
-    showServerOutput = false                 // the log is always in build/assayer/server/logs
+    showServerOutput = false                 // the log is always in build/assayer/server*/logs
     parallelServers = 2                      // default: 1
     fastForwardTicks = true                  // default: false
     providedByPlugin.from(configurations.named("pluginLibraries")) // libraries your PluginLoader adds
@@ -302,8 +302,8 @@ src/test/world/
 
 Since Minecraft 26.1, `world.worldFolder` is `dimensions/minecraft/overworld` inside the world, so
 plugin data stored "in the world folder" belongs there. The easiest way to make a template is to
-let a test server write the world and copy `build/assayer/server/<worldName>` (without `players/`
-and `session.lock`). Going by Paper 26.3's migration code (not
+let a test server write the world and copy `<worldName>` out of a `build/assayer/server*`
+directory (without `players/` and `session.lock`). Going by Paper 26.3's migration code (not
 tested with a real older world), Paper migrates a world with `region/` next to `level.dat` every
 time the template is copied in. It moves Minecraft's own files and leaves everything else in the
 world root, where `world.worldFolder` no longer points.
@@ -315,9 +315,9 @@ that would change what the harness manages are rejected: the world and plugin di
 (`--world-container`, `--level-name`, `--plugins`), the config files (`--config`, `--bukkit-settings`,
 `--spigot-settings`, `--paper-dir`), `--online-mode`, `--port` and `--host`.
 
-The server lives in `build/assayer/server`, further parallel servers in `server-2`, `server-3`
-and so on. Paper's patched jar and libraries are cached in `~/.gradle/caches/assayer`, so only the
-first run downloads anything.
+Each server takes the first free directory of `build/assayer/server`, `server-2`, `server-3` and
+so on (see [Parallel servers](#parallel-servers-and-startup-cache)). Paper's patched jar and
+libraries are cached in `~/.gradle/caches/assayer`, so only the first run downloads anything.
 
 ### Parallel servers and startup cache
 
@@ -331,10 +331,21 @@ end, so its tests still run in order. Specs on different servers share nothing, 
   them off, give plugins a free port where they accept 0, or run tests that need them on one server.
 - External services such as a database or Redis are shared by all servers at once.
 
+Gradle's `maxParallelForks` works as well: every forked test JVM starts its own servers. While a
+server runs, it holds a lock on its directory (`build/assayer/server.lock` and so on), so the
+servers of other forks, and of a second test run started at the same time from the IDE or another
+terminal, take the next free directory instead of sharing one. A server whose test JVM is killed
+stops itself, and its directory stays taken until it has. Plugin data, `ops.json` and, with
+`freshWorld = false`, the world carry over per directory, and which directory a server gets can
+change from run to run. On a file system without file locks (some network mounts), only the
+servers of one test JVM are kept apart. Don't run `clean` while another test run is going: it
+deletes the directories and locks that run is using.
+
 The servers start Paper's jars directly instead of through Paperclip, so the JVM can map a class
-data sharing archive of the classes Paper loads. The first run records it when server 1 stops,
-which adds about 15 seconds once per JDK, Paper build and `jvmArgs`. The archives live in
-`~/.gradle/caches/assayer/bundler/<version>/cds` (the newest three are kept). Any class data
+data sharing archive of the classes Paper loads. The first run records it when the first server
+of each test JVM stops, which adds about 15 seconds once per JDK, Paper build and `jvmArgs` (once
+per fork with `maxParallelForks`). The archives live in `~/.gradle/caches/assayer/bundler/<version>/cds`
+(the newest three are kept). Any class data
 sharing flag in `jvmArgs`, such as `-Xshare:off`, turns this off. Runs on CI (the `CI` environment
 variable is set) and runs with a Java agent or debugger use an existing archive but never record
 one. Delete the `cds` directory to record it again. Paper runs on the system class loader this way, not Paperclip's.
@@ -383,7 +394,7 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
   context cleans up what it created, but other world changes persist between the tests and specs
   of one server. `origin` gives every test its own spot 128 blocks apart to keep them out of each
   other's way. Don't rely on one spec seeing another's changes; with `parallelServers` above 1
-  they may run on different servers.
+  or Gradle's `maxParallelForks` they may run on different servers.
 - **No restarting Paper plugins.** Paper detaches a disabled Paper plugin's classloader, so it can
   never be enabled again in the same server. `restart()` only works for `plugin.yml` plugins.
 - **Libraries from a PluginLoader.** Libraries on your plugin's `runtimeClasspath` (Kotlin, for

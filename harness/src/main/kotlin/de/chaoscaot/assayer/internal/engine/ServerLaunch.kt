@@ -36,6 +36,27 @@ internal class ServerLaunch private constructor(
      */
     val parallelSafe: Boolean get() = paper != null || config.bundlerRepoDir == null
 
+    /**
+     * Runs [start], which starts a server and waits until it connects. Paperclip writes into the
+     * shared bundler cache as it starts, so servers of other test JVMs started through it wait.
+     */
+    fun <T> starting(start: () -> T): T {
+        val repo = config.bundlerRepoDir
+        if (paper != null || repo == null) return start()
+        // A cache without locks or read-only: start anyway, as a single test JVM always could.
+        val channel = runCatching {
+            repo.mkdirs()
+            FileChannel.open(File(repo, ".assayer.lock").toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+        }.getOrNull() ?: return start()
+        channel.use {
+            try {
+                it.lock()
+            } catch (_: java.io.IOException) {
+            }
+            return start()
+        }
+    }
+
     private class ExtractedPaper(val classpath: List<File>, val mainClass: String, val nativeAccess: String?)
     private class Recording(val tmp: File, val target: File, val failed: File)
 
@@ -45,6 +66,8 @@ internal class ServerLaunch private constructor(
 
     fun command(index: Int, port: Int, serverDir: File): List<String> = buildList {
         add(config.java.absolutePath)
+        // First, so it stays within the part of the command line ProcessHandle reports (see ServerSlot).
+        add("-D${ServerSlot.DIR_PROPERTY}=${serverDir.absolutePath}")
         if (archive != null || recording != null) {
             // The JDK's base archive was built without the native access flag below, so the JVM
             // logs an "[error][cds]" line about it on every start, although the archive works. That
@@ -58,6 +81,7 @@ internal class ServerLaunch private constructor(
         // Paperclip's manifest grants this to the jar; started from the class path, the JVM needs the flag.
         paper?.nativeAccess?.let { add("--enable-native-access=$it") }
         add("-Dassayer.port=$port")
+        add("-Dassayer.enginePid=${ProcessHandle.current().pid()}")
         if (config.fastForwardTicks) add("-Dassayer.fastForwardTicks=true")
         config.bundlerRepoDir?.let { add("-DbundlerRepoDir=${it.absolutePath}") }
         add("-Dpaper.disableStartupVersionCheck=true")

@@ -33,14 +33,22 @@ internal class SpecQueue(specs: List<SpecDescriptor>, private val timingsFile: F
         if (measured.isEmpty()) return
         runCatching {
             val p = Properties()
-            (previous + measured).forEach { (k, v) -> p[k] = "%.3f".format(java.util.Locale.ROOT, v) }
+            // Read again: a parallel fork may have saved its timings since this run started.
+            (loadTimings() + measured).forEach { (k, v) -> p[k] = "%.3f".format(java.util.Locale.ROOT, v) }
             timingsFile.parentFile.mkdirs()
-            timingsFile.writer().use { p.store(it, "Spec durations of the last Assayer run, used to start slow specs first") }
+            // Parallel forks write this file too; replace it whole so nobody reads half of it.
+            val tmp = File(timingsFile.parentFile, "${timingsFile.name}.${ProcessHandle.current().pid()}.tmp")
+            try {
+                tmp.writer().use { p.store(it, "Spec durations of the last Assayer run, used to start slow specs first") }
+                replaceFile(tmp, timingsFile)
+            } finally {
+                tmp.delete()
+            }
         }
     }
 
     private fun loadTimings(): Map<String, Double> = runCatching {
-        val p = Properties().apply { timingsFile.reader().use { load(it) } }
+        val p = Properties().apply { java.nio.file.Files.newBufferedReader(timingsFile.toPath()).use { load(it) } }
         p.stringPropertyNames().mapNotNull { k -> p.getProperty(k).toDoubleOrNull()?.let { k to it } }.toMap()
     }.getOrDefault(emptyMap())
 
@@ -55,4 +63,16 @@ internal class SynchronizedListener(private val delegate: EngineExecutionListene
     @Synchronized override fun executionFinished(d: TestDescriptor, result: TestExecutionResult) = delegate.executionFinished(d, result)
     @Synchronized override fun reportingEntryPublished(d: TestDescriptor, entry: ReportEntry) = delegate.reportingEntryPublished(d, entry)
     @Synchronized override fun fileEntryPublished(d: TestDescriptor, entry: FileEntry) = delegate.fileEntryPublished(d, entry)
+}
+
+/**
+ * Moves [tmp] over [target] in one step where the file system allows it, so a reader in another
+ * JVM sees the old or the new file, never none.
+ */
+internal fun replaceFile(tmp: File, target: File) {
+    try {
+        java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+        java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
 }

@@ -26,23 +26,24 @@ import java.util.Properties
 import java.util.concurrent.TimeUnit
 
 /**
- * One Paper server process. Server [index] 0 lives in the configured server directory, further
- * ones in `<serverDir>-2`, `<serverDir>-3` and so on. It runs specs from [SpecQueue] until none are left.
+ * One Paper server process in [serverDir], a [ServerSlot] it holds while it runs. It runs specs
+ * from [SpecQueue] until none are left. [index] numbers the servers of this test JVM.
  */
 internal class ServerSession(
     private val config: HarnessConfig,
     private val index: Int,
+    private val serverDir: File,
     private val launch: ServerLaunch,
     /** The harness plugin, built once by the engine for every server. */
     private val runtimeJar: Lazy<File>,
 ) : AutoCloseable {
     private var process: Process? = null
+    private var output: Thread? = null
     /** Whether the server reported that every spec it took has run. */
     @Volatile private var completed = false
     private val logTail = ArrayDeque<String>()
     @Volatile private var startedAt: Long = 0
-    private val serverDir = if (index == 0) config.serverDir else File(config.serverDir.parentFile, "${config.serverDir.name}-${index + 1}")
-    private val label = if (index == 0) "server" else "server-${index + 1}"
+    private val label = serverDir.name
     private val logFile = File(serverDir, "logs/assayer-server.log")
 
     /**
@@ -52,8 +53,15 @@ internal class ServerSession(
     fun run(queue: SpecQueue, listener: EngineExecutionListener) {
         prepareServerDirectory()
         val crash = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { serverSocket ->
-            startServer(serverSocket.localPort)
-            val socket = awaitConnection(serverSocket)
+            val socket = launch.starting {
+                try {
+                    startServer(serverSocket.localPort)
+                    awaitConnection(serverSocket)
+                } catch (t: Throwable) {
+                    stopProcess()
+                    throw t
+                }
+            }
             socket.soTimeout = TimeUnit.MINUTES.toMillis(10).toInt()
             socket.use { exchange(it, queue, listener) }
         }
@@ -249,7 +257,8 @@ internal class ServerSession(
             .redirectErrorStream(true)
             .start()
         process = p
-        Thread({ pumpOutput(p) }, "assayer-$label-output").apply { isDaemon = true }.start()
+        ServerSlot.recordServer(serverDir, p)
+        output = Thread({ pumpOutput(p) }, "assayer-$label-output").apply { isDaemon = true }.also { it.start() }
     }
 
     private fun pumpOutput(p: Process) {
@@ -292,13 +301,21 @@ internal class ServerSession(
         }
     }
 
-    override fun close() {
+    private fun stopProcess() {
         val p = process ?: return
         if (p.isAlive) {
             p.destroy()
             if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly()
         }
         p.waitFor(10, TimeUnit.SECONDS)
+        // The log writer finishes the last lines before the slot, and its log file, can go to another run.
+        output?.join(5_000)
+    }
+
+    override fun close() {
+        val p = process ?: return
+        stopProcess()
+        if (!p.isAlive) ServerSlot.forgetServer(serverDir)
         launch.exited(index, if (p.isAlive) -1 else p.exitValue(), completed)
     }
 
