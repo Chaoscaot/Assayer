@@ -20,6 +20,7 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import java.io.File
 import java.io.StringWriter
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Properties
@@ -92,6 +93,10 @@ abstract class WriteHarnessConfig : DefaultTask() {
         // Replaced whole: a test run of another Gradle invocation may be reading it right now.
         val target = outputFile.get().asFile.apply { parentFile.mkdirs() }
         val tmp = File(target.parentFile, "${target.name}.${ProcessHandle.current().pid()}.tmp").apply { writeText(text) }
-        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        try {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 }

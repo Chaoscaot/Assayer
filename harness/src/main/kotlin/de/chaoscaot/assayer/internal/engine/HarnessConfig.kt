@@ -36,7 +36,8 @@ internal data class HarnessConfig(
                     "assayer.config is not set. PaperSpecs run inside a Paper server started by the " +
                         "Assayer Gradle plugin; run them with Gradle (e.g. ./gradlew test).",
                 )
-            val p = Properties().apply { File(path).reader().use { load(it) } }
+            // Read through NIO, which lets another Gradle run replace the file meanwhile, also on Windows.
+            val p = Properties().apply { java.nio.file.Files.newBufferedReader(File(path).toPath()).use { load(it) } }
             fun files(key: String) = p.getProperty(key, "").split(File.pathSeparatorChar).filter { it.isNotBlank() }.map(::File)
             return HarnessConfig(
                 java = File(p.getProperty("java")),

@@ -52,8 +52,15 @@ internal class ServerSession(
     fun run(queue: SpecQueue, listener: EngineExecutionListener) {
         prepareServerDirectory()
         val crash = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { serverSocket ->
-            startServer(serverSocket.localPort)
-            val socket = awaitConnection(serverSocket)
+            val socket = launch.starting {
+                try {
+                    startServer(serverSocket.localPort)
+                    awaitConnection(serverSocket)
+                } catch (t: Throwable) {
+                    stopProcess()
+                    throw t
+                }
+            }
             socket.soTimeout = TimeUnit.MINUTES.toMillis(10).toInt()
             socket.use { exchange(it, queue, listener) }
         }
@@ -249,6 +256,7 @@ internal class ServerSession(
             .redirectErrorStream(true)
             .start()
         process = p
+        ServerSlot.recordServer(serverDir, p)
         Thread({ pumpOutput(p) }, "assayer-$label-output").apply { isDaemon = true }.start()
     }
 
@@ -292,13 +300,18 @@ internal class ServerSession(
         }
     }
 
-    override fun close() {
+    private fun stopProcess() {
         val p = process ?: return
         if (p.isAlive) {
             p.destroy()
             if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly()
         }
         p.waitFor(10, TimeUnit.SECONDS)
+    }
+
+    override fun close() {
+        val p = process ?: return
+        stopProcess()
         launch.exited(index, if (p.isAlive) -1 else p.exitValue(), completed)
     }
 

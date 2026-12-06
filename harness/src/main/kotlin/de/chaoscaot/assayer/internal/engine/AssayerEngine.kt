@@ -128,7 +128,11 @@ class AssayerEngine : TestEngine {
             val serverCount = if (launch.parallelSafe) config.parallelServers.coerceAtMost(specs.size) else 1
             queue = SpecQueue(specs, File(config.serverDir.parentFile, "spec-durations.properties"), slowestFirst = serverCount > 1)
             // Built by the first server, after it checked the setup, and copied by the others. Named
-            // per JVM, because parallel forks and concurrent runs build their own.
+            // per JVM, because parallel forks and concurrent runs build their own. Killed runs leave theirs.
+            config.serverDir.parentFile.listFiles { f -> f.name.startsWith("assayer-runtime-") && f.name.endsWith(".jar") }?.forEach { jar ->
+                val pid = jar.name.removePrefix("assayer-runtime-").removeSuffix(".jar").toLongOrNull()
+                if (pid != null && ProcessHandle.of(pid).map { it.isAlive }.orElse(false) == false) jar.delete()
+            }
             val runtimeJar = File(config.serverDir.parentFile, "assayer-runtime-${ProcessHandle.current().pid()}.jar").also { runtimeJarFile = it }
                 .let { lazy { it.also { HarnessJar.write(config, it) } } }
             val servers = List(serverCount) { index ->

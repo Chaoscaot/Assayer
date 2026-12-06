@@ -36,6 +36,20 @@ internal class ServerLaunch private constructor(
      */
     val parallelSafe: Boolean get() = paper != null || config.bundlerRepoDir == null
 
+    /**
+     * Runs [start], which starts a server and waits until it connects. Paperclip writes into the
+     * shared bundler cache as it starts, so servers of other test JVMs started through it wait.
+     */
+    fun <T> starting(start: () -> T): T {
+        val repo = config.bundlerRepoDir
+        if (paper != null || repo == null) return start()
+        repo.mkdirs()
+        FileChannel.open(File(repo, ".assayer.lock").toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+            channel.lock()
+            return start()
+        }
+    }
+
     private class ExtractedPaper(val classpath: List<File>, val mainClass: String, val nativeAccess: String?)
     private class Recording(val tmp: File, val target: File, val failed: File)
 

@@ -172,7 +172,7 @@ assayer {
     jvmArgs = listOf("-Xmx3G")                // default -Xms1G -Xmx2G
     startupTimeoutSeconds = 300L
     freshWorld = true                         // default: delete the world before each run
-    showServerOutput = false                  // log is always in build/assayer/server/logs
+    showServerOutput = false                  // log is always in build/assayer/server*/logs
     parallelServers = 2                       // default: 1; each server is a JVM with jvmArgs; maxParallelForks works too
     providedByPlugin.from(configurations.named("pluginLibraries"))   // libraries your PluginLoader adds; plugin.yml libraries: are read automatically
     configureDependencies = true              // add PaperMC repo and test dependencies

@@ -254,7 +254,7 @@ assayer {
     worldTemplate = file("src/test/world")    // the default (if it exists); copied as the main world
     worldName = "world"                       // the main world's name (level-name)
     freshWorld = true                        // delete the world before each run
-    showServerOutput = false                 // the log is always in build/assayer/server/logs
+    showServerOutput = false                 // the log is always in build/assayer/server*/logs
     parallelServers = 2                      // default: 1
     providedByPlugin.from(configurations.named("pluginLibraries")) // libraries your PluginLoader adds
 }
@@ -334,8 +334,9 @@ Gradle's `maxParallelForks` works as well: every forked test JVM starts its own 
 server runs, it holds a lock on its directory (`build/assayer/server.lock` and so on), so the
 servers of other forks, and of a second test run started at the same time from the IDE or another
 terminal, take the next free directory instead of sharing one. A server whose test JVM is killed
-stops itself. Plugin data and `ops.json` carry over per directory, and which directory a server
-gets can change from run to run.
+stops itself, and its directory stays taken until it has. Plugin data and `ops.json` carry over
+per directory, and which directory a server gets can change from run to run. On a file system
+without file locks (some network mounts), only the servers of one test JVM are kept apart.
 
 The servers start Paper's jars directly instead of through Paperclip, so the JVM can map a class
 data sharing archive of the classes Paper loads. The first run records it when server 1 stops,

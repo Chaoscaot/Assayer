@@ -14,8 +14,11 @@ import java.nio.file.StandardOpenOption.WRITE
  * parallel Gradle forks and of test runs started at the same time never share a directory.
  *
  * Another process's server is kept out by a lock on `<dir>.lock`, which the operating system drops
- * when the test JVM exits. This JVM's own servers are kept apart by [held] instead: opening and
- * closing a second channel on a file this JVM has locked would release that lock on some systems.
+ * when the test JVM exits. A killed test JVM's server can outlive it for a moment, so a directory
+ * also stays taken while the server recorded in `<dir>.pid` runs. This JVM's own servers are kept
+ * apart by [held] instead: opening and closing a second channel on a file this JVM has locked would
+ * release that lock on some systems. On a file system without locks (some network mounts), only
+ * the servers of one test JVM are kept apart.
  */
 internal class ServerSlot private constructor(val dir: File, private val lock: FileLock?) : AutoCloseable {
     override fun close() {
@@ -40,19 +43,39 @@ internal class ServerSlot private constructor(val dir: File, private val lock: F
                     val lock = try {
                         channel.tryLock() ?: null.also { channel.close() }
                     } catch (_: OverlappingFileLockException) {
+                        // Only when another class loader of this JVM holds it; [held] covers this one.
                         channel.close()
                         null
                     } catch (_: IOException) {
-                        // A file system without locks (some network mounts): only this JVM's servers are kept apart.
                         channel.close()
                         held += dir
                         return ServerSlot(dir, null)
                     } ?: continue
+                    if (serverRunning(dir)) {
+                        lock.channel().close()
+                        continue
+                    }
                     held += dir
                     return ServerSlot(dir, lock)
                 }
             }
             error("All $MAX_SLOTS Assayer server directories in $parent are in use by other test runs")
         }
+
+        /** Records the server process running in [dir], for [serverRunning]. */
+        fun recordServer(dir: File, process: Process) {
+            File(dir.parentFile, "${dir.name}.pid").writeText("${process.pid()} ${startTime(process.toHandle())}")
+        }
+
+        /** Whether the server last started in [dir] still runs, for example after its test JVM was killed. */
+        private fun serverRunning(dir: File): Boolean {
+            val (pid, started) = File(dir.parentFile, "${dir.name}.pid").takeIf { it.isFile }?.readText()?.trim()?.split(' ')
+                ?.takeIf { it.size == 2 } ?: return false
+            val process = pid.toLongOrNull()?.let { ProcessHandle.of(it).orElse(null) } ?: return false
+            // The start time tells the server apart from an unrelated process that got the same id later.
+            return process.isAlive && startTime(process) == started
+        }
+
+        private fun startTime(process: ProcessHandle) = process.info().startInstant().map { it.toEpochMilli().toString() }.orElse("?")
     }
 }

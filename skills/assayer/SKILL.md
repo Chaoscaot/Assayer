@@ -201,8 +201,8 @@ you can name why that was not possible.
   that many servers; each is a JVM with `jvmArgs`, and fixed ports (`rcon.port`, plugin web
   servers) or external databases are shared and can collide. A spec runs on one server, its tests
   in order; world changes persist between the tests and specs of one server. Never make one spec
-  depend on another. To find which server ran a spec, search the `latest.log` files for its test
-  player names or messages. Gradle's `maxParallelForks` and a second test run started at the
+  depend on another. To find which server ran a spec, search the newest `latest.log` files for
+  its test player names or messages; older ones may be left from earlier runs. Gradle's `maxParallelForks` and a second test run started at the
   same time work too: every server locks the first free `build/assayer/server*` directory, so
   which directory a spec's server gets can change between runs.
 - The world is reset every run (with `freshWorld`, the default), but the rest of each
