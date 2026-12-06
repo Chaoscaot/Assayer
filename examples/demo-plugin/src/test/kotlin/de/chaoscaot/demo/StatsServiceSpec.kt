@@ -1,10 +1,6 @@
 package de.chaoscaot.demo
 
-import de.chaoscaot.assayer.PaperSpec
-import de.chaoscaot.assayer.Tags
-import de.chaoscaot.assayer.shouldBe
-import de.chaoscaot.assayer.quit
-import de.chaoscaot.assayer.shouldThrow
+import de.chaoscaot.assayer.*
 
 /** Unit tests of one class, run against real Bukkit objects (a real player and its PDC). */
 class StatsServiceSpec : PaperSpec({

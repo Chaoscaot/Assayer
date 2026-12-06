@@ -1,21 +1,6 @@
 package de.chaoscaot.demo
 
-import de.chaoscaot.assayer.PaperSpec
-import de.chaoscaot.assayer.Tags
-import de.chaoscaot.assayer.bossBars
-import de.chaoscaot.assayer.clearReceived
-import de.chaoscaot.assayer.particles
-import de.chaoscaot.assayer.plainText
-import de.chaoscaot.assayer.resourcePacks
-import de.chaoscaot.assayer.clientScoreboard
-import de.chaoscaot.assayer.shouldBe
-import de.chaoscaot.assayer.shouldBeEmpty
-import de.chaoscaot.assayer.shouldHaveSize
-import de.chaoscaot.assayer.shouldHaveText
-import de.chaoscaot.assayer.shouldNotBeNull
-import de.chaoscaot.assayer.sidebar
-import de.chaoscaot.assayer.tabListFooter
-import de.chaoscaot.assayer.tabListHeader
+import de.chaoscaot.assayer.*
 import io.papermc.paper.scoreboard.numbers.NumberFormat
 import net.kyori.adventure.bossbar.BossBar
 import net.kyori.adventure.resource.ResourcePackInfo

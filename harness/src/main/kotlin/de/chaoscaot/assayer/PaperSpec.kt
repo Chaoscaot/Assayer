@@ -126,9 +126,6 @@ internal sealed class Node(val name: String, tags: Set<String>, val enabled: Boo
 
     val effectiveTags: Set<String>
         get() = generateSequence(this) { it.parent }.flatMap { it.tags }.toSet()
-
-    val effectivelyEnabled: Boolean
-        get() = generateSequence(this) { it.parent }.all { it.enabled }
 }
 
 internal class ContainerNode(name: String, tags: Set<String>, enabled: Boolean) : Node(name, tags, enabled) {
@@ -148,14 +145,6 @@ internal class ContainerNode(name: String, tags: Set<String>, enabled: Boolean) 
         require(children.none { it.name == child.name }) { "Duplicate name '${child.name}' in '${name}'" }
         child.parent = this
         children += child
-    }
-
-    fun find(path: List<String>): Node? {
-        var current: Node = this
-        for (segment in path) {
-            current = (current as? ContainerNode)?.children?.firstOrNull { it.name == segment } ?: return null
-        }
-        return current
     }
 }
 

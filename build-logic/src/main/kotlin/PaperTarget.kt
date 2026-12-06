@@ -13,7 +13,6 @@ object PaperTarget {
     /** The newest line, which the published `harness` artifact is built for. */
     val CURRENT get() = LINES.last()
     val VERSION get() = CURRENT.target.version
-    val BUILD get() = CURRENT.target.build
 
     val LINES = listOf(
         Line(

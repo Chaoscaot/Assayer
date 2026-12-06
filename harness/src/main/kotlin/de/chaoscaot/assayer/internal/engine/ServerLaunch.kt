@@ -2,9 +2,6 @@ package de.chaoscaot.assayer.internal.engine
 
 import java.io.File
 import java.nio.channels.FileChannel
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -132,11 +129,7 @@ internal class ServerLaunch private constructor(
             return
         }
         try {
-            try {
-                Files.move(r.tmp.toPath(), r.target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(r.tmp.toPath(), r.target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            replaceFile(r.tmp, r.target)
             pruneArchives(r.target.parentFile)
         } catch (_: Exception) {
             r.tmp.delete()

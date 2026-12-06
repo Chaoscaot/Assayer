@@ -38,7 +38,6 @@ internal object Wire {
 
     const val STATUS_SUCCESSFUL = 0
     const val STATUS_FAILED = 1
-    const val STATUS_ABORTED = 2
 }
 
 /** A throwable flattened for transport, since exception classes may not exist on the other side. */

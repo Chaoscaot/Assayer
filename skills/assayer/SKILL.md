@@ -88,7 +88,8 @@ Packaging rules:
   reads your plugin's `plugin.yml` `libraries:` itself. For a `PluginLoader`, or the `libraries:` of
   another plugin installed for the tests, add the libraries to
   `assayer { providedByPlugin.from(...) }`, or passing their types between test and plugin fails
-  with a message that the class is loaded twice.
+  with a message that the class is loaded twice. Tests run against the library versions the server
+  loads for the plugin, not the ones on the test classpath.
 - Assayer picks up `shadowJar` only for the `com.gradleup.shadow` plugin id. With another Shadow
   plugin set `pluginJar = tasks.named<Jar>("shadowJar").flatMap { it.archiveFile }`. Do not
   relocate `kotlin` or `kotlinx`; the harness needs them under their real names.
@@ -98,7 +99,9 @@ Packaging rules:
 - Plugins your plugin depends on (Vault, LuckPerms) go in `assayer { extraPlugins.from(...) }`.
   One built by another project of the same build goes in
   `dependencies { assayerPlugin(project(":shared")) }` (plus `compileOnly` and `testImplementation`
-  of it); do not bundle it into your own plugin jar.
+  of it), which installs its `shadowJar` if it applies Shadow and leaves its classes and libraries
+  out of the harness jar; do not bundle it into your own plugin jar. See
+  [`examples/monorepo`](https://github.com/Chaoscaot/Assayer/tree/main/examples/monorepo).
 
 Other `assayer {}` options are in [reference.md](reference.md#gradle-configuration).
 
@@ -223,21 +226,16 @@ you can name why that was not possible.
 
 ## Limits to plan around
 
-- One server runs all specs unless the build sets `parallelServers` or Gradle's
-  `maxParallelForks` (every fork starts its own servers). Then specs are spread over several
-  servers; each is a JVM with `jvmArgs`, and fixed ports (`rcon.port`, plugin web servers) or
-  external databases are shared and can collide. A spec runs on one server, its tests in order;
-  world changes persist between the tests and specs of one server. Never make one spec depend on
-  another. A second test run started at the same time works too: every server locks the first
-  free `build/assayer/server*` directory, so which directory a spec's server gets can change
-  between runs. On a file system without file locks (some network mounts) only one test JVM may
-  run at a time. A server crash names its log file. Otherwise, to find which server ran a spec,
-  search the newest `latest.log` files for its test player names or messages; older ones may be
-  left from earlier runs, newer ones from a run going on at the same time.
-- With `fastForwardTicks = true`, ticks run back to back while a test waits for them. Tick counts
-  stay right, but each tick takes about 1 ms: async work and anything on the clock gets far less
-  time per tick. After async work, wait with `eventually`/`awaitCondition`, never a fixed
-  `awaitTicks(n)`; tests that measure real time against ticks need the option off.
+- A spec runs on one server, its tests in order; world changes persist between the tests and
+  specs of one server. Never make one spec depend on another. With `parallelServers` or Gradle's
+  `maxParallelForks`, specs spread over several servers, each in the first free
+  `build/assayer/server*` directory ([reference](reference.md#parallel-servers-and-startup-cache)).
+  A server crash names its log file; otherwise search the newest `latest.log` files for the spec's
+  test player names or messages to find which server ran it; older ones may be left from earlier
+  runs, newer ones from a run going on at the same time.
+- With `fastForwardTicks = true`, each tick takes about 1 ms while a test waits: after async work,
+  wait with `eventually`/`awaitCondition`, never a fixed `awaitTicks(n)`
+  ([reference](reference.md#fast-forwarding-ticks)).
 - The world is reset every run (with `freshWorld`, the default), but the rest of each
   `build/assayer/server*` directory is not: plugin data folders (saved `config.yml`, databases),
   `ops.json` and ban lists survive, and with `freshWorld = false` the world too. A run may land in
@@ -246,10 +244,8 @@ you can name why that was not possible.
   `plugins/<PluginName>/config.yml`); they are copied in every run. Otherwise, after changing a
   default config or database schema, delete `build/assayer/server*/plugins/<PluginName>`. For a
   full reset, including ops and bans, run `./gradlew clean`.
-- Tests that need a prepared map get it from `src/test/world`, a world folder copied as the main
-  world before each run (with `freshWorld`, the default); `worldName` sets the world's name. Since Minecraft 26.1, `world.worldFolder`
-  is `<world>/dimensions/minecraft/overworld`, so plugin data the plugin reads from the world
-  folder goes there in the template.
+- Tests that need a prepared map get it from `src/test/world`, copied as the main world before
+  each run (with `freshWorld`, the default; [reference](reference.md#the-main-world)).
 - A plugin can't be disabled and re-enabled in the same server: Paper closes its class loader,
   and `restart(plugin)` always fails. To test `onDisable`/`onEnable` (saving and loading state),
   call `restartServer()` between two tests at the top level of the spec. It stops the server and
@@ -268,8 +264,5 @@ you can name why that was not possible.
   packs, boss bars, sidebar/scoreboard and tab list. Entity metadata, single-client block changes
   and custom payloads have no typed accessor yet.
 - Only Paper 1.21 to 26.3 are supported; another `paperVersion` fails with the supported list.
-  Before 26.3 the fake players connect over loopback TCP, before 1.21.4 `player()` waits for the
-  first server tick instead of a "world loaded" packet, and up to 1.21.11 `interact(entity)` fires
-  both `PlayerInteractAtEntityEvent` and `PlayerInteractEntityEvent`; an armor stand can use up
-  the first, and then only that one fires, as with a vanilla client. Switching to an older version
-  starts the server directory over.
+  Older versions differ in joining, entity interaction and console capture
+  ([reference](reference.md#older-paper-versions)).

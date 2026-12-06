@@ -37,20 +37,14 @@ kotlin {
     }
 }
 
-tasks.processResources {
-    val props = mapOf(
-        "version" to project.version.toString(),
-        "group" to project.group.toString(),
-        "paperVersion" to PaperTarget.VERSION,
-        "junitPlatformMin" to JUnitTarget.MIN,
-    )
-    inputs.properties(props)
-    filesMatching("assayer-build.properties") { expand(props) }
-}
-
-// The supported Paper versions, with the harness artifact, default build and Java for each.
+// This build's coordinates and the supported Paper versions, with the harness artifact, default
+// build and Java for each.
 val writePaperVersions by tasks.registering {
     val text = buildString {
+        appendLine("version=${project.version}")
+        appendLine("group=${project.group}")
+        appendLine("paperVersion=${PaperTarget.VERSION}")
+        appendLine("junitPlatformMin=${JUnitTarget.MIN}")
         appendLine("versions=" + PaperTarget.LINES.flatMap { it.releases }.joinToString(",") { it.version })
         for (line in PaperTarget.LINES) for (r in line.releases) {
             appendLine("${r.version}.artifact=${line.artifact}")

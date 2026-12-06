@@ -133,7 +133,6 @@ internal class ServerSession(
     // ---- server directory ----
 
     private fun prepareServerDirectory() {
-        check(config.eulaAccepted) { EULA_MESSAGE }
         validateSetup()
         clearIfNewerVersion(serverDir)
         val dir = serverDir.apply { mkdirs() }
@@ -509,11 +508,9 @@ internal class ServerSession(
         }
     }
 
-    private fun result(status: Int, failure: RemoteFailure?): TestExecutionResult = when (status) {
-        Wire.STATUS_SUCCESSFUL -> TestExecutionResult.successful()
-        Wire.STATUS_ABORTED -> TestExecutionResult.aborted(failure?.toThrowable())
-        else -> TestExecutionResult.failed(failure?.toThrowable() ?: AssertionError("failed"))
-    }
+    private fun result(status: Int, failure: RemoteFailure?): TestExecutionResult =
+        if (status == Wire.STATUS_SUCCESSFUL) TestExecutionResult.successful()
+        else TestExecutionResult.failed(failure?.toThrowable() ?: AssertionError("failed"))
 
     /**
      * Paper can't read configs or worlds that a newer Minecraft version wrote, so after a switch to
