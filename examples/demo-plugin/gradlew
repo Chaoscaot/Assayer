@@ -1,3 +1,12 @@
 #!/bin/sh
 # The repository's wrapper script, run as this file: it uses this example's gradle/wrapper.
-. "$(dirname "$(readlink -f "$0" 2>/dev/null || printf %s "$0")")/../../gradlew"
+app_path=$0
+while [ -h "$app_path" ]; do
+    ls=$(ls -ld "$app_path")
+    link=${ls#*' -> '}
+    case $link in
+        /*) app_path=$link ;;
+        *) app_path=${app_path%"${app_path##*/}"}$link ;;
+    esac
+done
+. "${app_path%"${app_path##*/}"}../../gradlew"

@@ -235,7 +235,7 @@ What differs on older versions:
   packet, as a vanilla client does, so both `PlayerInteractAtEntityEvent` and
   `PlayerInteractEntityEvent` fire. Armor stands use up the first one, so only
   `PlayerInteractAtEntityEvent` fires for them, unless the stand is a marker, the player holds a
-  name tag or is in spectator mode. From 26.1 on the client sends one packet and Paper fires both.
+  name tag or is in spectator mode. From 26.1 on the client sends one packet and Paper fires both, for armor stands too.
 - **Console.** Before 26.3 vanilla command feedback has no `System chat:` prefix in the log, so
   `console(...)` collects every line `MinecraftServer`'s logger prints during the command.
 - **Raw packets.** `packets<T>()` and `receivePacket` use the server's own packet classes, which
@@ -281,7 +281,7 @@ the previous run's timings (`build/assayer/spec-durations.properties`). Each ser
 with `jvmArgs`, so plan memory for all of them. Fixed ports (RCON, Query, plugin web servers,
 Votifier) collide: leave them off, give plugins port 0 where they accept it, or run those tests on
 one server. External services such as a database are shared. Gradle's `maxParallelForks` works too:
-`parallelServers` applies per test JVM, so two forks with `parallelServers = 3` start six servers.
+`parallelServers` applies per test JVM, so two forks with `parallelServers = 3` can start up to six servers.
 
 Each server locks the first free directory of `build/assayer/server`, `server-2`, ...
 (`server.lock` and so on), so other forks and concurrent test runs take the next one. A server whose
@@ -290,9 +290,10 @@ test JVM is killed stops itself, and its directory stays taken until it has. Plu
 without file locks, only the servers of one test JVM are kept apart. Don't run `clean` while another
 test run is going.
 
-The servers start Paper's jars directly instead of through Paperclip, so Paper runs on the system
-class loader, not Paperclip's, and the JVM can map a class data sharing archive of the classes
-Paper loads. The first local run records it when the first
+The servers start Paper's jars directly instead of through Paperclip (and fall back to Paperclip
+when extracting them fails), so Paper runs on the system class loader, not Paperclip's, and the
+JVM can map a class data sharing archive of the classes Paper loads. The first local run records
+it when the first
 server of each test JVM stops (about 15 seconds, once per JDK, Paper build and `jvmArgs`). Archives
 live in `~/.gradle/caches/assayer/bundler/<version>/cds`; the newest three are kept. A class data
 sharing flag in `jvmArgs`, such as `-Xshare:off`, turns this off. CI runs (`CI` is set) and runs
