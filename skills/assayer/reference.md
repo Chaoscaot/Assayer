@@ -117,12 +117,12 @@ returns. Call them on the main thread (test bodies already are).
 | `particles()` | `ReceivedParticle(type, position, offset, speed, count, force)`; `type` is a key, compare with `Particle.FLAME.key()` |
 | `resourcePacks()` | `ReceivedResourcePack(id, url, hash, required, prompt)` for each request |
 | `bossBars()` | boss bars shown now, top to bottom: `ClientBossBar(id, name, progress, color, overlay, flags)` with Adventure enums |
-| `sidebar()` | sidebar shown now or null: `title` and `lines` (`text`, `score`) as drawn, team prefix/suffix applied, highest score first |
-| `scoreboard()` | `ClientScoreboard`: `objectives` (with `scores`), `displaySlots`, `teams`, `sidebar`, `objectiveIn(slot)`, `teamOf(entry)` |
+| `sidebar()` | sidebar shown now or null: `title` and `lines` (`text`, `score`, `scoreText`) as drawn, team prefix/suffix and number formats applied, highest score first |
+| `clientScoreboard()` | `ClientScoreboard`: `objectives` (with `scores`), `displaySlots`, `teams`, `sidebar`, `objectiveIn(slot)`, `teamOf(entry)` |
 | `tabListHeader()`, `tabListFooter()` | tab list texts shown now (empty if none sent) |
 | `packets<T>()` | raw clientbound packets of type `T` (needs server internals, not on the test classpath by default) |
 | `receivedPackets()` | all clientbound packets (needs server internals, not on the test classpath by default) |
-| `clearReceived()` | forget the history so far; `bossBars()`, `sidebar()`, `scoreboard()` and the tab list keep what the client shows |
+| `clearReceived()` | forget the history so far; `bossBars()`, `sidebar()`, `clientScoreboard()` and the tab list keep what the client shows |
 | `syncClient()` | wait until every packet sent so far arrived; usually returns within the tick, so use `eventually`/`nextTick` for scheduled work |
 | `kickReason` | disconnect-screen reason or null (not suspending) |
 

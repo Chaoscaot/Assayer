@@ -7,7 +7,7 @@ import de.chaoscaot.assayer.clearReceived
 import de.chaoscaot.assayer.particles
 import de.chaoscaot.assayer.plainText
 import de.chaoscaot.assayer.resourcePacks
-import de.chaoscaot.assayer.scoreboard
+import de.chaoscaot.assayer.clientScoreboard
 import de.chaoscaot.assayer.shouldBe
 import de.chaoscaot.assayer.shouldBeEmpty
 import de.chaoscaot.assayer.shouldHaveSize
@@ -16,6 +16,7 @@ import de.chaoscaot.assayer.shouldNotBeNull
 import de.chaoscaot.assayer.sidebar
 import de.chaoscaot.assayer.tabListFooter
 import de.chaoscaot.assayer.tabListHeader
+import io.papermc.paper.scoreboard.numbers.NumberFormat
 import net.kyori.adventure.bossbar.BossBar
 import net.kyori.adventure.resource.ResourcePackInfo
 import net.kyori.adventure.resource.ResourcePackRequest
@@ -57,6 +58,7 @@ class ClientViewSpec : PaperSpec({
         val board = Bukkit.getScoreboardManager().newScoreboard
         val objective = board.registerNewObjective("stats", Criteria.DUMMY, Component.text("Stats"))
         objective.displaySlot = DisplaySlot.SIDEBAR
+        objective.numberFormat(NumberFormat.blank())
         board.registerNewTeam("kills").apply {
             prefix(Component.text("» "))
             suffix(Component.text(": 3"))
@@ -64,7 +66,10 @@ class ClientViewSpec : PaperSpec({
             addEntry("Kills")
         }
         objective.getScore("Kills").score = 3
-        objective.getScore("Plain").score = 1
+        objective.getScore("Plain").apply {
+            score = 1
+            numberFormat(NumberFormat.fixed(Component.text("one")))
+        }
         objective.getScore("online").apply {
             score = 0
             customName(Component.text("Online: 1"))
@@ -75,8 +80,9 @@ class ClientViewSpec : PaperSpec({
         sidebar.title shouldHaveText "Stats"
         sidebar.lines.map { it.text.plainText() } shouldBe listOf("» Kills: 3", "Plain", "Online: 1")
         sidebar.lines.map { it.score } shouldBe listOf(3, 1, 0)
+        sidebar.lines.map { it.scoreText.plainText() } shouldBe listOf("", "one", "")
 
-        val scoreboard = player.scoreboard()
+        val scoreboard = player.clientScoreboard()
         scoreboard.objectiveIn(DisplaySlot.SIDEBAR)?.name shouldBe "stats"
         scoreboard.teamOf("Kills")?.color shouldBe NamedTextColor.RED
     }
@@ -90,7 +96,8 @@ class ClientViewSpec : PaperSpec({
 
     test("particles sent to the player") {
         val player = player { location = origin }
-        player.clearReceived()
+        player.spawnParticle(Particle.FLAME, origin, 1)
+        player.clearReceived() // hides the particle above
         player.spawnParticle(Particle.FLAME, origin, 5, 0.5, 1.0, 0.5, 0.01)
 
         val particle = player.particles().single { it.type == Particle.FLAME.key() }

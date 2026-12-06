@@ -20,10 +20,17 @@ import net.minecraft.network.protocol.configuration.ServerboundAcceptCodeOfCondu
 import net.minecraft.network.protocol.configuration.ServerboundFinishConfigurationPacket
 import net.minecraft.network.protocol.configuration.ServerboundSelectKnownPacks
 import net.minecraft.network.protocol.game.ClientGamePacketListener
+import net.minecraft.network.protocol.game.ClientboundBossEventPacket
 import net.minecraft.network.protocol.game.ClientboundBundlePacket
 import net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket
+import net.minecraft.network.protocol.game.ClientboundResetScorePacket
+import net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket
+import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket
+import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket
+import net.minecraft.network.protocol.game.ClientboundSetScorePacket
 import net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket
+import net.minecraft.network.protocol.game.ClientboundTabListPacket
 import net.minecraft.network.protocol.game.GameProtocols
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket
 import net.minecraft.network.protocol.game.ServerboundChunkBatchReceivedPacket
@@ -65,11 +72,14 @@ import kotlin.time.Duration.Companion.seconds
  * answer (keep-alive, ping, teleport confirmation, chunk batches, known packs, code of conduct).
  */
 internal class FakeClient(val name: String, private val information: ClientInformation) {
-    /** Every play packet received since joining. Never cleared: client-state accessors replay it. */
     val received = CopyOnWriteArrayList<Packet<*>>()
 
-    /** Number of packets in [received] that `clearReceived()` hid from the history accessors. */
-    @Volatile var clearedCount = 0
+    /**
+     * Packets that change what the client shows (boss bars, scoreboard, tab list), since the last
+     * configuration phase. Unlike [received], `clearReceived()` keeps them, so the client-state
+     * accessors can replay them.
+     */
+    val shownState = CopyOnWriteArrayList<Packet<*>>()
     val joined = CompletableFuture<Unit>()
 
     @Volatile var disconnectReason: Component? = null
@@ -162,7 +172,10 @@ internal class FakeClient(val name: String, private val information: ClientInfor
             packet.subPackets().forEach { onGame(it) }
             return
         }
-        if (packet is Packet<*>) received += packet
+        if (packet is Packet<*>) {
+            received += packet
+            if (STATE_PACKETS.any { it.isInstance(packet) }) shownState += packet
+        }
         if (handleCommon(packet)) return
         when (packet) {
             is ClientboundPlayerPositionPacket -> {
@@ -175,6 +188,8 @@ internal class FakeClient(val name: String, private val information: ClientInfor
             is ClientboundChunkBatchFinishedPacket -> connection.send(ServerboundChunkBatchReceivedPacket(64f))
             is ClientboundStartConfigurationPacket -> {
                 loadedSent.set(false)
+                // Like a vanilla client, which drops its HUD and scoreboard on reconfiguration.
+                shownState.clear()
                 connection.setupInboundProtocol(ConfigurationProtocols.CLIENTBOUND, proxy<ClientConfigurationPacketListener>(::onConfiguration))
                 connection.send(ServerboundConfigurationAcknowledgedPacket.INSTANCE)
                 connection.setupOutboundProtocol(ConfigurationProtocols.SERVERBOUND)
@@ -270,6 +285,15 @@ internal class FakeClient(val name: String, private val information: ClientInfor
         private val SYNC_IDS = AtomicInteger(-1_000_000)
         private const val QUICK_SYNC_MILLIS = 5L
         private val clientIds = AtomicInteger()
+        private val STATE_PACKETS = listOf(
+            ClientboundBossEventPacket::class.java,
+            ClientboundSetObjectivePacket::class.java,
+            ClientboundSetDisplayObjectivePacket::class.java,
+            ClientboundSetScorePacket::class.java,
+            ClientboundResetScorePacket::class.java,
+            ClientboundSetPlayerTeamPacket::class.java,
+            ClientboundTabListPacket::class.java,
+        )
 
         fun offlineUuid(name: String): UUID = UUID.nameUUIDFromBytes("OfflinePlayer:$name".toByteArray(Charsets.UTF_8))
 

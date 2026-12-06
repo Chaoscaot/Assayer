@@ -6,6 +6,8 @@ import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.network.chat.numbers.NumberFormat
+import net.minecraft.network.chat.numbers.StyledFormat
 import net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket
@@ -26,9 +28,9 @@ import net.minecraft.world.scores.DisplaySlot as NmsDisplaySlot
 
 /*
  * Typed views of what a harness client received, built from its packets so tests need no server
- * internals. "Client*" types are what the client shows right now (replayed from every packet since
- * joining, so `clearReceived()` does not reset them). "Received*" types are a history since the
- * last `clearReceived()`, oldest first.
+ * internals. "Client*" types are what the client shows right now (replayed from the packets since
+ * joining or the last configuration phase; `clearReceived()` does not reset them). "Received*"
+ * types are a history since the last `clearReceived()`, oldest first.
  */
 
 /** A boss bar the client currently shows. */
@@ -73,7 +75,7 @@ suspend fun Player.bossBars(): List<ClientBossBar> {
             bars.computeIfPresent(id) { _, bar -> change(bar) }
         }
     }
-    allReceivedPackets().forEach { if (it is ClientboundBossEventPacket) it.dispatch(handler) }
+    shownStatePackets().forEach { if (it is ClientboundBossEventPacket) it.dispatch(handler) }
     return bars.values.toList()
 }
 
@@ -101,8 +103,11 @@ data class ClientTeam(
     val entries: Set<String>,
 )
 
-/** One sidebar line: the text on the left and the score on the right. */
-data class SidebarLine(val text: Component, val score: Int)
+/**
+ * One sidebar line: the [text] on the left and the [score] on the right. [scoreText] is the score
+ * as drawn after number formats: empty for `NumberFormat.blank()`, the fixed text for `fixed(...)`.
+ */
+data class SidebarLine(val text: Component, val score: Int, val scoreText: Component)
 
 /** The sidebar as the client draws it: title, then up to 15 lines, highest score first. */
 data class ClientSidebar(val title: Component, val lines: List<SidebarLine>)
@@ -126,15 +131,20 @@ data class ClientScoreboard(
  * The scoreboard this client currently knows, built from the objective, score and team packets
  * it received. Covers Bukkit scoreboards and libraries that send scoreboard packets directly.
  */
-suspend fun Player.scoreboard(): ClientScoreboard {
+suspend fun Player.clientScoreboard(): ClientScoreboard {
     val objectives = LinkedHashMap<String, ClientObjective>()
     val slots = LinkedHashMap<NmsDisplaySlot, String>()
     val teams = LinkedHashMap<String, ClientTeam>()
-    for (packet in allReceivedPackets()) {
+    // Number formats stay internal: objective -> format, objective -> owner -> override.
+    val objectiveFormats = HashMap<String, NumberFormat?>()
+    val scoreFormats = HashMap<String, MutableMap<String, NumberFormat?>>()
+    for (packet in shownStatePackets()) {
         when (packet) {
             is ClientboundSetObjectivePacket -> when (packet.method) {
                 ClientboundSetObjectivePacket.METHOD_REMOVE -> {
                     objectives.remove(packet.objectiveName)
+                    objectiveFormats.remove(packet.objectiveName)
+                    scoreFormats.remove(packet.objectiveName)
                     slots.values.removeIf { it == packet.objectiveName }
                 }
                 else -> {
@@ -142,20 +152,28 @@ suspend fun Player.scoreboard(): ClientScoreboard {
                     objectives[packet.objectiveName] = ClientObjective(
                         packet.objectiveName, PaperAdventure.asAdventure(packet.displayName), old?.scores.orEmpty(),
                     )
+                    objectiveFormats[packet.objectiveName] = packet.numberFormat.orElse(null)
                 }
             }
             is ClientboundSetDisplayObjectivePacket -> {
                 val objective = packet.objectiveName
-                if (objective.isNullOrEmpty()) slots.remove(packet.slot) else slots[packet.slot] = objective
+                // The client clears the slot when it doesn't know the objective.
+                if (objective.isNullOrEmpty() || objective !in objectives) slots.remove(packet.slot) else slots[packet.slot] = objective
             }
             is ClientboundSetScorePacket -> objectives.computeIfPresent(packet.objectiveName()) { _, objective ->
                 val score = ClientScore(packet.score(), packet.display().orElse(null)?.let(PaperAdventure::asAdventure))
+                scoreFormats.getOrPut(objective.name) { HashMap() }[packet.owner()] = packet.numberFormat().orElse(null)
                 objective.copy(scores = objective.scores + (packet.owner() to score))
             }
             is ClientboundResetScorePacket -> {
                 val target = packet.objectiveName()
                 objectives.replaceAll { name, objective ->
-                    if (target.isNullOrEmpty() || target == name) objective.copy(scores = objective.scores - packet.owner()) else objective
+                    if (target.isNullOrEmpty() || target == name) {
+                        scoreFormats[name]?.remove(packet.owner())
+                        objective.copy(scores = objective.scores - packet.owner())
+                    } else {
+                        objective
+                    }
                 }
             }
             is ClientboundSetPlayerTeamPacket -> applyTeamPacket(teams, packet)
@@ -166,12 +184,17 @@ suspend fun Player.scoreboard(): ClientScoreboard {
     val ownTeamColor = teams.values.firstOrNull { name in it.entries }?.color
     val sidebarName = ownTeamColor?.let { color -> PaperAdventure.asVanilla(color)?.let { slots[it.displaySlot()] } }
         ?: slots[NmsDisplaySlot.SIDEBAR]
-    val sidebar = sidebarName?.let(objectives::get)?.let { sidebarOf(it, teams.values) }
+    val sidebar = sidebarName?.let(objectives::get)?.let { objective ->
+        sidebarOf(objective, teams.values) { owner, value ->
+            val format = scoreFormats[objective.name]?.get(owner) ?: objectiveFormats[objective.name] ?: StyledFormat.SIDEBAR_DEFAULT
+            PaperAdventure.asAdventure(format.format(value))
+        }
+    }
     return ClientScoreboard(objectives, bukkitSlots, teams, sidebar)
 }
 
-/** The sidebar this player sees, or null. Shorthand for `scoreboard().sidebar`. */
-suspend fun Player.sidebar(): ClientSidebar? = scoreboard().sidebar
+/** The sidebar this player sees, or null. Shorthand for `clientScoreboard().sidebar`. */
+suspend fun Player.sidebar(): ClientSidebar? = clientScoreboard().sidebar
 
 private fun applyTeamPacket(teams: MutableMap<String, ClientTeam>, packet: ClientboundSetPlayerTeamPacket) {
     val name = packet.name
@@ -200,7 +223,11 @@ private fun applyTeamPacket(teams: MutableMap<String, ClientTeam>, packet: Clien
     teams[name] = team
 }
 
-private fun sidebarOf(objective: ClientObjective, teams: Collection<ClientTeam>): ClientSidebar {
+private fun sidebarOf(
+    objective: ClientObjective,
+    teams: Collection<ClientTeam>,
+    scoreText: (owner: String, value: Int) -> Component,
+): ClientSidebar {
     val lines = objective.scores.entries
         .filterNot { it.key.startsWith("#") }
         .sortedWith(compareByDescending<Map.Entry<String, ClientScore>> { it.value.value }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.key })
@@ -209,7 +236,7 @@ private fun sidebarOf(objective: ClientObjective, teams: Collection<ClientTeam>)
             val name = score.display ?: Component.text(owner)
             val team = teams.firstOrNull { owner in it.entries }
             val text = if (team == null) name else Component.textOfChildren(team.prefix, name, team.suffix).color(team.color)
-            SidebarLine(text, score.value)
+            SidebarLine(text, score.value, scoreText(owner, score.value))
         }
     return ClientSidebar(objective.displayName, lines)
 }
@@ -223,13 +250,14 @@ suspend fun Player.tabListHeader(): Component = lastTabList()?.header()?.let(Pap
 suspend fun Player.tabListFooter(): Component = lastTabList()?.footer()?.let(PaperAdventure::asAdventure) ?: Component.empty()
 
 private suspend fun Player.lastTabList(): ClientboundTabListPacket? =
-    allReceivedPackets().lastOrNull { it is ClientboundTabListPacket } as ClientboundTabListPacket?
+    shownStatePackets().lastOrNull { it is ClientboundTabListPacket } as ClientboundTabListPacket?
 
 // ---- particles ----
 
 /**
  * A particle packet the client received. [type] is the particle's key, e.g. `minecraft:flame`
- * (compare with `Particle.FLAME.key()`). [offset] is the spread, [speed] the extra/speed value.
+ * (compare with `Particle.FLAME.key()`). [offset] is the spread, [speed] the extra/speed value
+ * (the x axis, for the rare packets with a different speed per axis).
  */
 data class ReceivedParticle(
     val type: Key,

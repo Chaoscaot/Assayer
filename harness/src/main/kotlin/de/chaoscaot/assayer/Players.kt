@@ -242,14 +242,8 @@ fun Player.closeContainer() = receivePacket(ServerboundContainerClosePacket(nms.
 /** Suspends until every packet sent to this player so far has reached its client. */
 suspend fun Player.syncClient() = client.sync(runtime.nms)
 
-/** Every clientbound packet received since the last [clearReceived], oldest first. */
+/** Every clientbound packet received so far, oldest first. */
 suspend fun Player.receivedPackets(): List<Packet<*>> {
-    val all = allReceivedPackets()
-    return all.subList(minOf(client.clearedCount, all.size), all.size)
-}
-
-/** Every clientbound play packet since joining, ignoring [clearReceived]. */
-internal suspend fun Player.allReceivedPackets(): List<Packet<*>> {
     val c = client
     c.sync(runtime.nms)
     return c.received.toList()
@@ -295,17 +289,24 @@ val Player.kickReason: Component? get() = client.disconnectReason
 
 /**
  * Forgets every packet received so far, so later assertions only see new ones. What the client
- * currently shows ([bossBars], [scoreboard], [tabListHeader]) stays as it is.
+ * currently shows ([bossBars], [clientScoreboard], [tabListHeader]) stays as it is.
  */
 suspend fun Player.clearReceived() {
     client.sync(runtime.nms)
-    client.clearedCount = client.received.size
+    client.received.clear()
 }
 
 /** Disconnects the client and waits until the server has processed the quit. */
 suspend fun Player.quit() {
     client.disconnect()
     while (isOnline) de.chaoscaot.assayer.internal.runtime.awaitTicks(runtime.plugin, 1)
+}
+
+/** Packets that make up what the client shows now, oldest first. Kept across [clearReceived]. */
+internal suspend fun Player.shownStatePackets(): List<Packet<*>> {
+    val c = client
+    c.sync(runtime.nms)
+    return c.shownState.toList()
 }
 
 // ---- helpers ----

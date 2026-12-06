@@ -192,8 +192,8 @@ player.clearReceived()   // forget the history above
 
 // What the client shows right now, kept across clearReceived()
 player.bossBars()        // name, progress, color, overlay, flags
-player.sidebar()         // title and lines as drawn, team prefixes and suffixes included
-player.scoreboard()      // objectives, display slots, teams
+player.sidebar()         // title and lines as drawn, with team prefixes and number formats
+player.clientScoreboard() // objectives, display slots, teams
 player.tabListHeader(); player.tabListFooter()
 ```
 
