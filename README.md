@@ -343,8 +343,9 @@ one. Delete the `cds` directory to record it again. Paper runs on the system cla
 
 With `fastForwardTicks = true`, the server runs ticks back to back, up to 1000 a second, while a
 test waits in `awaitTicks`, `nextTick`, `awaitCondition` or `eventually`. Scheduled tasks, growth
-and other tick-based code see the same ticks as before, in less wall-clock time. Paper still
-reports a tick rate of 20 and players get no tick-rate packet. Code that compares ticks with the
+and other tick-based code see the same ticks as before, in less wall-clock time. The configured
+tick rate stays 20 and players get no tick-rate packet, but `Bukkit.getTPS()` measures the real
+spacing and reads higher. Code that compares ticks with the
 clock can tell: a 20-tick task no longer takes a second, and `System.currentTimeMillis()` moves
 less per tick. Timeouts stay in wall-clock time. Leave it off for such tests.
 
