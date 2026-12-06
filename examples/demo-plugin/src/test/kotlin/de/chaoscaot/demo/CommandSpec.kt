@@ -12,6 +12,8 @@ import de.chaoscaot.assayer.shouldContainText
 import de.chaoscaot.assayer.shouldHaveText
 import de.chaoscaot.assayer.shouldNotContainMessage
 import de.chaoscaot.assayer.shouldStartWith
+import org.bukkit.command.Command
+import org.bukkit.command.CommandSender
 import org.bukkit.event.player.PlayerCommandPreprocessEvent
 
 /** Integration tests: commands registered through Brigadier, run by console and players. */
@@ -53,6 +55,19 @@ class CommandSpec : PaperSpec({
 
     test("captures vanilla command feedback on the console") {
         console("difficulty").output shouldStartWith "The difficulty is"
+    }
+
+    test("leaves System.out out of console output") {
+        val command = object : Command("diagnose") {
+            override fun execute(sender: CommandSender, label: String, args: Array<String>): Boolean {
+                println("debug: diagnosing")
+                sender.sendMessage("All good")
+                return true
+            }
+        }
+        server.commandMap.register("demotest", command)
+        onCleanup { server.commandMap.knownCommands.values.removeIf { it === command } }
+        console("diagnose").output shouldBe "All good"
     }
 
     describe("/heal") {
