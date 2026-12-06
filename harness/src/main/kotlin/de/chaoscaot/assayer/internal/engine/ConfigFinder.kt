@@ -12,12 +12,13 @@ internal object ConfigFinder {
     private val PROJECT_FILES = listOf("build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle")
 
     /**
-     * The nearest `build/assayer/config.properties` above where [specs] were loaded from, else above
-     * the working directory, within one Gradle project. Null when a spec's project has none.
+     * The nearest `build/assayer/config.properties` above where [specs] were loaded from, within one
+     * Gradle project. When none of them has one (IDE output outside the project), the one above the
+     * working directory. Null when some specs' projects have one and others' don't.
      */
     fun find(specs: Collection<Class<*>>): File? {
-        val locations = specs.mapNotNull(::location)
-        val configs = if (locations.isEmpty()) listOf(nearest(File(System.getProperty("user.dir")))) else locations.map(::nearest)
+        val fromSpecs = specs.mapNotNull(::location).map(::nearest)
+        val configs = if (fromSpecs.all { it == null }) listOf(nearest(workingDir())) else fromSpecs
         if (null in configs) return null
         val distinct = configs.filterNotNull().distinct()
         check(distinct.size == 1) {
@@ -27,11 +28,16 @@ internal object ConfigFinder {
         return distinct.single().also { warnIfStale(it, specs) }
     }
 
-    fun missing(specs: Collection<Class<*>>): String =
-        "No Assayer config found. The Assayer Gradle plugin writes it to $CONFIG; run the specs with " +
+    fun missing(specs: Collection<Class<*>>): String {
+        val locations = specs.mapNotNull(::location)
+        val searched = if (locations.any { nearest(it) != null }) locations.filter { nearest(it) == null } else locations + workingDir()
+        return "No Assayer config found. The Assayer Gradle plugin writes it to $CONFIG; run the specs with " +
             "Gradle (./gradlew test). For IntelliJ's own test runner, run ./gradlew assayerConfig first " +
             "and the engine finds it, or pass -Dassayer.config=<path>. Searched above " +
-            (specs.mapNotNull(::location) + File(System.getProperty("user.dir"))).distinct().joinToString() + "."
+            searched.distinct().joinToString() + "."
+    }
+
+    private fun workingDir() = File(System.getProperty("user.dir"))
 
     private fun location(cls: Class<*>): File? =
         runCatching { File(cls.protectionDomain.codeSource.location.toURI()) }.getOrNull()

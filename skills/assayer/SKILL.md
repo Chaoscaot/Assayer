@@ -116,8 +116,8 @@ Rules that keep specs correct:
 
 - The constructor block runs twice: once in the Gradle JVM for discovery (no server there) and
   once in the server. Call Bukkit and plugin code only inside `test {}` and hooks. Test names,
-  group names and `withData` rows must come out identical both times, or a test is skipped
-  without being reported.
+  group names and `withData` rows must come out identical both times, or a test is reported as
+  skipped ("not in the server's copy of the spec").
 - Test bodies run on the server main thread and may suspend. A blocking wait (`Thread.sleep`,
   `future.get()`) freezes the server; put blocking I/O inside `async { }`.
 - Player actions (`command`, `click`, `rightClick`, ...) return after the server processed the
