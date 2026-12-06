@@ -264,5 +264,5 @@ you can name why that was not possible.
   packs, boss bars, sidebar/scoreboard and tab list. Entity metadata, single-client block changes
   and custom payloads have no typed accessor yet.
 - Only Paper 1.21 to 26.3 are supported; another `paperVersion` fails with the supported list.
-  Older versions differ in joining, entity interaction and console capture
+  Older versions differ in worlds, connection, joining, entity interaction and console capture
   ([reference](reference.md#older-paper-versions)).
