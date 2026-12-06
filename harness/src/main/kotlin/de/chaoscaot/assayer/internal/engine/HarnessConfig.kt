@@ -10,6 +10,8 @@ import java.util.Properties
 internal data class HarnessConfig(
     val java: File,
     val paperJar: File,
+    /** The Minecraft version of [paperJar]; null in configs written before Assayer recorded it. */
+    val paperVersion: String?,
     val serverDir: File,
     val bundlerRepoDir: File?,
     val pluginJars: List<File>,
@@ -43,6 +45,7 @@ internal data class HarnessConfig(
             return HarnessConfig(
                 java = File(p.getProperty("java")),
                 paperJar = File(p.getProperty("paperJar")),
+                paperVersion = p.getProperty("paperVersion")?.takeIf { it.isNotBlank() },
                 serverDir = File(p.getProperty("serverDir")),
                 bundlerRepoDir = p.getProperty("bundlerRepoDir")?.takeIf { it.isNotBlank() }?.let(::File),
                 pluginJars = files("pluginJars"),

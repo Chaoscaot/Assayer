@@ -166,8 +166,8 @@ tasks.register<Test>("e2eTest") {
 ```kotlin
 assayer {
     acceptEula = true
-    paperVersion = "26.3"                     // default: the version the harness was built for
-    paperBuild = 273
+    paperVersion = "1.21.4"                   // 1.21 to 26.3 (see below); default: 26.3
+    paperBuild = 232                          // default: the tested build of paperVersion
     pluginJar = tasks.named<Jar>("myJar").flatMap { it.archiveFile }   // default: jar, or shadowJar if `com.gradleup.shadow` is applied
     extraPlugins.from(file("libs/LuckPerms.jar"))   // for another project's plugin: dependencies { assayerPlugin(project(":shared")) }
     serverProperties.put("difficulty", "hard")  // wins over src/test/server/server.properties
@@ -185,3 +185,24 @@ assayer {
     configureDependencies = true              // add PaperMC repo and test dependencies
 }
 ```
+
+`assayer.paperApi` is read-only: the paper-api dependency for `paperVersion`, for
+`compileOnly(assayer.paperApi)`. `javaLauncher` defaults to Java 21 for 1.21.x and Java 25 from
+26.1 on.
+
+Supported versions and the harness artifact each uses (for `configureDependencies = false`, which
+also leaves out paper-api: `<version>-R0.1-SNAPSHOT` before 26.1, `<version>.build.<build>-<channel>`
+from 26.1 on, e.g. `26.3.build.273-stable`):
+
+| `paperVersion` | Harness artifact | Java |
+| --- | --- | --- |
+| 1.21, 1.21.1 | `harness-1.21.1` | 21 |
+| 1.21.3 | `harness-1.21.3` | 21 |
+| 1.21.4 | `harness-1.21.4` | 21 |
+| 1.21.5 | `harness-1.21.5` | 21 |
+| 1.21.6, 1.21.7, 1.21.8 | `harness-1.21.8` | 21 |
+| 1.21.9, 1.21.10 | `harness-1.21.10` | 21 |
+| 1.21.11 | `harness-1.21.11` | 21 |
+| 26.1.1, 26.1.2 | `harness-26.1` | 25 |
+| 26.2 | `harness-26.2` | 25 |
+| 26.3 | `harness` | 25 |

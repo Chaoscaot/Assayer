@@ -1,0 +1,42 @@
+# Runs the demo suite on every Paper version Assayer supports (PaperTarget.LINES in build-logic).
+name: Paper versions
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: paper-versions-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  demo:
+    name: Demo suite on Paper ${{ matrix.paper }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        paper: ["1.21", "1.21.1", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7", "1.21.8", "1.21.9", "1.21.10", "1.21.11", "26.1.1", "26.1.2", "26.2", "26.3"]
+    steps:
+      - uses: actions/checkout@v5
+      # Java 21 runs the 1.21.x servers, Java 25 builds Assayer and runs 26.x.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Run the demo suite
+        working-directory: examples/demo-plugin
+        # Gradle finds the two JDKs as toolchains through the variables setup-java sets.
+        run: ./gradlew test -PpaperVersion=${{ matrix.paper }} -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64
+      - name: Upload server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-logs-${{ matrix.paper }}
+          path: examples/demo-plugin/build/assayer/server*/logs/

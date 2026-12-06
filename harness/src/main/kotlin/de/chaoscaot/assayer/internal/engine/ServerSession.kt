@@ -18,6 +18,7 @@ import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
@@ -74,6 +75,7 @@ internal class ServerSession(
     private fun prepareServerDirectory() {
         check(config.eulaAccepted) { EULA_MESSAGE }
         validateSetup()
+        clearIfNewerVersion(serverDir)
         val dir = serverDir.apply { mkdirs() }
         removeStaleServerFiles(dir)
         File(dir, "eula.txt").writeText("eula=true\n")
@@ -428,7 +430,27 @@ internal class ServerSession(
         else -> TestExecutionResult.failed(failure?.toThrowable() ?: AssertionError("failed"))
     }
 
-    private fun freePort(): Int = ServerSocket(0).use { it.localPort }
+    /**
+     * Paper can't read configs or worlds that a newer Minecraft version wrote, so after a switch to
+     * an older `paperVersion` the server directory starts over. The same or a newer version keeps it.
+     */
+    private fun clearIfNewerVersion(dir: File) {
+        val target = config.paperVersion ?: return
+        val history = listOf(".paper/version_history.json", "version_history.json").map { File(dir, it) }.firstOrNull { it.isFile } ?: return
+        // {"oldVersion": "... (MC: 26.2)", "currentVersion": "... (MC: 26.3)"}: the last run's version is currentVersion.
+        val previous = Regex("\"currentVersion\"\\s*:\\s*\"[^\"]*\\(MC: ([0-9.]+)\\)").find(history.readText())?.groupValues?.get(1) ?: return
+        if (HarnessLine.compareVersions(previous, target) > 0) dir.deleteRecursively()
+    }
+
+    /**
+     * Without SO_REUSEADDR, so the port isn't one a closed connection still holds in TIME_WAIT: Paper
+     * binds without it and would fail. Harness clients before 26.3 connect over TCP and leave those.
+     */
+    private fun freePort(): Int = ServerSocket().use {
+        it.reuseAddress = false
+        it.bind(InetSocketAddress(0))
+        it.localPort
+    }
 }
 
 private const val NOT_ON_SERVER = "not in the server's copy of the spec: test names must not change between " +

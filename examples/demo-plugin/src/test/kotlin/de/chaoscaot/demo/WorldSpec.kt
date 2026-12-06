@@ -17,9 +17,13 @@ import de.chaoscaot.assayer.shouldHaveText
 import de.chaoscaot.assayer.titles
 import de.chaoscaot.assayer.plainText
 import net.kyori.adventure.text.Component
+import org.bukkit.Bukkit
 import org.bukkit.GameMode
 import org.bukkit.Material
+import org.bukkit.entity.ArmorStand
 import org.bukkit.entity.Villager
+import org.bukkit.event.player.PlayerInteractAtEntityEvent
+import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.block.BlockBreakEvent
 
 /** End-to-end: blocks, entities and scheduled tasks. */
@@ -50,6 +54,22 @@ class WorldSpec : PaperSpec({
         val villager = spawn<Villager>(origin.clone().add(1.0, 0.0, 0.0)) { it.customName(Component.text("Shopkeeper")) }
         player.interact(villager)
         player.lastMessage() shouldHaveText "The shop is closed"
+    }
+
+    test("right-clicking an armor stand fires the event with the clicked position") {
+        val player = player { location = origin }
+        val stand = spawn<ArmorStand>(origin.clone().add(1.0, 0.0, 0.0))
+        val clickedAt = recordEvents<PlayerInteractAtEntityEvent>()
+        val clicked = recordEvents<PlayerInteractEntityEvent>()
+        player.interact(stand)
+        eventually { clickedAt.shouldHaveFired(1) }
+        // Before 26.1 the client sends a second packet only if the first did nothing, and for a
+        // plain armor stand clicked with an empty hand it does something. From 26.1 on the server
+        // fires both events itself.
+        if (Bukkit.getMinecraftVersion().startsWith("1.")) {
+            awaitTicks(2)
+            clicked.shouldNotHaveFired()
+        }
     }
 
     test("countdown shows titles over three seconds", timeout = kotlin.time.Duration.parse("10s")) {

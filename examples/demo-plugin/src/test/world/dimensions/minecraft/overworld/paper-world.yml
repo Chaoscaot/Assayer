@@ -3,6 +3,6 @@
 # 
 # For more information, see https://docs.papermc.io/paper/reference/configuration/#per-world-configuration
 # 
-# World: minecraft:overworld
+# World: 42 (minecraft:overworld)
 
 _version: 31

@@ -42,10 +42,26 @@ tasks.processResources {
         "version" to project.version.toString(),
         "group" to project.group.toString(),
         "paperVersion" to PaperTarget.VERSION,
-        "paperBuild" to PaperTarget.BUILD.toString(),
-        "paperApi" to PaperTarget.API,
         "junitPlatformMin" to JUnitTarget.MIN,
     )
     inputs.properties(props)
     filesMatching("assayer-build.properties") { expand(props) }
 }
+
+// The supported Paper versions, with the harness artifact, default build and Java for each.
+val writePaperVersions by tasks.registering {
+    val text = buildString {
+        appendLine("versions=" + PaperTarget.LINES.flatMap { it.releases }.joinToString(",") { it.version })
+        for (line in PaperTarget.LINES) for (r in line.releases) {
+            appendLine("${r.version}.artifact=${line.artifact}")
+            appendLine("${r.version}.build=${r.build}")
+            appendLine("${r.version}.channel=${r.channel}")
+            appendLine("${r.version}.java=${line.java}")
+        }
+    }
+    val out = layout.buildDirectory.dir("generated/paper-versions")
+    inputs.property("text", text)
+    outputs.dir(out)
+    doLast { out.get().file("assayer-paper-versions.properties").asFile.apply { parentFile.mkdirs() }.writeText(text) }
+}
+sourceSets.main { resources.srcDir(writePaperVersions) }

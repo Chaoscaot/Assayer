@@ -59,7 +59,7 @@ internal fun descriptorLibraries(jar: File): List<String> {
 }
 
 /** Safe construction that, like Paper, accepts the legacy `!@UTF8` style awareness tags. */
-private class DescriptorConstructor : SafeConstructor(LoaderOptions()) {
+internal class DescriptorConstructor : SafeConstructor(LoaderOptions()) {
     init {
         yamlMultiConstructors["!@"] = object : AbstractConstruct() {
             override fun construct(node: Node): Any? = null

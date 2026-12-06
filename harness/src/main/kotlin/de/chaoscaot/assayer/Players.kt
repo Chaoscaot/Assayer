@@ -4,11 +4,15 @@ import com.destroystokyo.paper.event.brigadier.AsyncPlayerSendSuggestionsEvent
 import com.destroystokyo.paper.event.server.AsyncTabCompleteEvent
 import de.chaoscaot.assayer.internal.client.FakeClient
 import de.chaoscaot.assayer.internal.runtime.HarnessRuntime
+import de.chaoscaot.assayer.internal.version.ClickInput
+import de.chaoscaot.assayer.internal.version.ContainerClicks
+import de.chaoscaot.assayer.internal.version.EntityInteractions
+import de.chaoscaot.assayer.internal.version.Movement
+import de.chaoscaot.assayer.internal.version.ReceivedPackets
 import io.papermc.paper.adventure.PaperAdventure
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.minecraft.core.BlockPos
-import net.minecraft.network.HashedStack
 import net.minecraft.network.protocol.Packet
 import net.minecraft.network.protocol.game.ClientboundDisguisedChatPacket
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket
@@ -18,23 +22,17 @@ import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket
 import net.minecraft.network.protocol.game.ClientboundSoundPacket
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket
 import net.minecraft.network.protocol.game.ServerGamePacketListener
-import net.minecraft.network.protocol.game.ServerboundAttackPacket
 import net.minecraft.network.protocol.game.ClientboundCommandSuggestionsPacket
 import net.minecraft.network.protocol.game.ServerboundChatCommandPacket
 import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket
-import net.minecraft.network.protocol.game.ServerboundContainerClickPacket
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket
-import net.minecraft.network.protocol.game.ServerboundInteractPacket
-import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket
 import net.minecraft.world.InteractionHand
-import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.Vec3
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import org.bukkit.Location
 import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
@@ -163,11 +161,11 @@ fun Player.finishBreaking(block: Block, face: BlockFace = BlockFace.UP) =
 /** Right-clicks [entity] (villager trades, mounting, custom NPC interactions). */
 fun Player.interact(entity: Entity, hand: EquipmentSlot = EquipmentSlot.HAND) {
     val offset = Vec3(0.0, entity.height / 2, 0.0)
-    receivePacket(ServerboundInteractPacket(entity.entityId, hand.nms(), offset, isSneaking))
+    EntityInteractions.interact(entity, hand.nms(), offset, isSneaking, nms).forEach(::receivePacket)
 }
 
 /** Attacks [entity] with the held item. */
-fun Player.attack(entity: Entity) = receivePacket(ServerboundAttackPacket(entity.entityId))
+fun Player.attack(entity: Entity) = receivePacket(EntityInteractions.attack(entity, isSneaking))
 
 /** Selects hotbar slot 0-8. */
 fun Player.selectSlot(slot: Int) {
@@ -191,48 +189,34 @@ fun Player.swapHands() = playerAction(ServerboundPlayerActionPacket.Action.SWAP_
  */
 suspend fun Player.moveTo(target: Location, onGround: Boolean = true) {
     awaitTeleportConfirmed()
-    receivePacket(ServerboundMovePlayerPacket.PosRot(target.x, target.y, target.z, target.yaw, target.pitch, onGround, false))
+    receivePacket(Movement.posRot(target.x, target.y, target.z, target.yaw, target.pitch, onGround))
 }
 
 // ---- inventories ----
 
 /** How a slot is clicked, mirroring vanilla client inputs. */
-enum class Click(internal val input: ContainerInput, internal val button: Int) {
-    LEFT(ContainerInput.PICKUP, 0),
-    RIGHT(ContainerInput.PICKUP, 1),
-    SHIFT_LEFT(ContainerInput.QUICK_MOVE, 0),
-    SHIFT_RIGHT(ContainerInput.QUICK_MOVE, 1),
-    MIDDLE(ContainerInput.CLONE, 2),
-    DROP(ContainerInput.THROW, 0),
-    CONTROL_DROP(ContainerInput.THROW, 1),
-    DOUBLE_CLICK(ContainerInput.PICKUP_ALL, 0),
-    SWAP_OFFHAND(ContainerInput.SWAP, 40),
+enum class Click(internal val input: ClickInput, internal val button: Int) {
+    LEFT(ClickInput.PICKUP, 0),
+    RIGHT(ClickInput.PICKUP, 1),
+    SHIFT_LEFT(ClickInput.QUICK_MOVE, 0),
+    SHIFT_RIGHT(ClickInput.QUICK_MOVE, 1),
+    MIDDLE(ClickInput.CLONE, 2),
+    DROP(ClickInput.THROW, 0),
+    CONTROL_DROP(ClickInput.THROW, 1),
+    DOUBLE_CLICK(ClickInput.PICKUP_ALL, 0),
+    SWAP_OFFHAND(ClickInput.SWAP, 40),
 }
 
 /**
  * Clicks [slot] in the currently open inventory view (raw slot index: top inventory first,
  * then the player's inventory). Fires InventoryClickEvent exactly like a real client click.
  */
-fun Player.click(slot: Int, click: Click = Click.LEFT) {
-    val menu = nms.containerMenu
-    receivePacket(
-        ServerboundContainerClickPacket(
-            menu.containerId, menu.stateId, slot.toShort(), click.button.toByte(), click.input,
-            Int2ObjectOpenHashMap(), HashedStack.EMPTY,
-        ),
-    )
-}
+fun Player.click(slot: Int, click: Click = Click.LEFT) =
+    receivePacket(ContainerClicks.click(nms.containerMenu, slot, click.button, click.input))
 
 /** Presses number key [hotbarKey] (0-8) while hovering [slot]. */
-fun Player.clickNumberKey(slot: Int, hotbarKey: Int) {
-    val menu = nms.containerMenu
-    receivePacket(
-        ServerboundContainerClickPacket(
-            menu.containerId, menu.stateId, slot.toShort(), hotbarKey.toByte(), ContainerInput.SWAP,
-            Int2ObjectOpenHashMap(), HashedStack.EMPTY,
-        ),
-    )
-}
+fun Player.clickNumberKey(slot: Int, hotbarKey: Int) =
+    receivePacket(ContainerClicks.click(nms.containerMenu, slot, hotbarKey, ClickInput.SWAP))
 
 /** Closes the open inventory like pressing Escape (fires InventoryCloseEvent with reason PLAYER). */
 fun Player.closeContainer() = receivePacket(ServerboundContainerClosePacket(nms.containerMenu.containerId))
@@ -256,8 +240,7 @@ suspend inline fun <reified T : Packet<*>> Player.packets(): List<T> = receivedP
 suspend fun Player.messages(): List<Component> = receivedPackets().mapNotNull {
     when (it) {
         is ClientboundSystemChatPacket -> if (it.overlay) null else PaperAdventure.asAdventure(it.content)
-        is ClientboundPlayerChatPacket -> it.unsignedContent.orElse(null)?.let(PaperAdventure::asAdventure)
-            ?: Component.text(it.body.content)
+        is ClientboundPlayerChatPacket -> ReceivedPackets.chatText(it)
         is ClientboundDisguisedChatPacket -> PaperAdventure.asAdventure(it.message)
         else -> null
     }
@@ -282,7 +265,7 @@ suspend fun Player.subtitles(): List<Component> =
 
 /** Keys of sounds played to this player, e.g. `minecraft:entity.experience_orb.pickup`. */
 suspend fun Player.sounds(): List<Key> =
-    packets<ClientboundSoundPacket>().map { PaperAdventure.asAdventure(it.sound.value().location()) }
+    packets<ClientboundSoundPacket>().map { Key.key(it.sound.value().location.toString()) }
 
 /** Reason shown on the disconnect screen if the player was kicked, else null. */
 val Player.kickReason: Component? get() = client.disconnectReason

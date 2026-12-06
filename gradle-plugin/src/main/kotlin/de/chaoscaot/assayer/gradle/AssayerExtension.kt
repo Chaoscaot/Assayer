@@ -18,11 +18,24 @@ import org.gradle.jvm.toolchain.JavaLauncher
  * ```
  */
 abstract class AssayerExtension {
-    /** Minecraft/Paper version. Defaults to the version this harness release was built for. */
+    /**
+     * Minecraft/Paper version, from 1.21 up to the newest version this Assayer release supports
+     * (the default). Picks the matching harness and paper-api for the tests; other versions fail
+     * with the list of supported ones.
+     */
     abstract val paperVersion: Property<String>
 
-    /** Paper build number. Defaults to the build this harness release was built for. */
+    /** Paper build number. Defaults to the build of [paperVersion] this Assayer release was tested with. */
     abstract val paperBuild: Property<Int>
+
+    /**
+     * Read-only: the paper-api dependency for [paperVersion], e.g.
+     * `io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT`. Before 26.1 Paper published one API
+     * snapshot per version; from 26.1 on it names [paperBuild] and the release channel of the default
+     * build. Tests get it automatically; to compile the plugin against the same version, use
+     * `compileOnly(assayer.paperApi)`.
+     */
+    abstract val paperApi: Property<String>
 
     /**
      * You must accept the Minecraft EULA (https://aka.ms/MinecraftEULA) to run a server.
@@ -71,7 +84,10 @@ abstract class AssayerExtension {
     /** Arguments passed to Paper after `--nogui`, e.g. `listOf("--max-players=150")`. */
     abstract val serverArgs: ListProperty<String>
 
-    /** Java used for the server. Defaults to a Java 25 toolchain. */
+    /**
+     * Java used for the server and the test JVM. Defaults to a toolchain of the oldest Java that
+     * [paperVersion] runs on: Java 21 for 1.21.x, Java 25 from 26.1 on.
+     */
     abstract val javaLauncher: Property<JavaLauncher>
 
     abstract val startupTimeoutSeconds: Property<Long>

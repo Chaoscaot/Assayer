@@ -40,11 +40,15 @@ abstract class PreparePaperServer : DefaultTask() {
             ZipFile(mojang).use { mz ->
                 mz.extractLibraries(libs)
                 zip.text("META-INF/patches.list").lines().filter { it.isNotBlank() }.forEach { line ->
+                    // <location>\t<original sha>\t<patch sha>\t<output sha>\t<original>\t<patch>\t<output>, where
+                    // location is `versions` (the server) or `libraries` (a patched library, before 26.1).
                     val p = line.split('\t')
+                    val location = p[0]
                     val (originalSha, patchSha, outputSha, originalPath, patchPath, outputPath) = p.drop(1)
-                    val original = mz.bytes("META-INF/versions/$originalPath").also { check(sha(it) == originalSha) }
-                    val patch = zip.bytes("META-INF/versions/$patchPath").also { check(sha(it) == patchSha) }
-                    val target = File(out, File(outputPath).name)
+                    val original = mz.bytes("META-INF/$location/$originalPath").also { check(sha(it) == originalSha) }
+                    val patch = zip.bytes("META-INF/$location/$patchPath").also { check(sha(it) == patchSha) }
+                    val target = File(if (location == "libraries") libs else out, File(outputPath).name)
+                    if (location == "libraries") File(libs, File(originalPath).name).delete()
                     target.outputStream().use { Patch.patch(original, patch, it) }
                     check(sha(target.readBytes()) == outputSha) { "Patched jar checksum mismatch" }
                 }

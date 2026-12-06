@@ -58,11 +58,15 @@ class TestContext internal constructor(
     /** The harness's own plugin, usable as owner for tasks and listeners registered in tests. */
     val harness: Plugin get() = runtime.plugin
 
-    /** A chunk-loaded spot on the ground, 128 blocks apart for every test, so tests don't collide. */
+    /**
+     * A chunk-loaded spot on the ground, 128 blocks apart for every test, so tests don't collide.
+     * Before 1.21.2 the chunks around it are loaded too, since moves next to an unloaded chunk fail.
+     */
     val origin: Location by lazy {
         val x = 1024 + testIndex * 128
         val z = 1024
-        world.getChunkAt(x shr 4, z shr 4).load(true)
+        val around = if (de.chaoscaot.assayer.internal.version.Movement.UNLOADED_CHUNKS_BLOCK_MOVES) 1 else 0
+        for (dx in -around..around) for (dz in -around..around) world.getChunkAt((x shr 4) + dx, (z shr 4) + dz).load(true)
         Location(world, x + 0.5, world.getHighestBlockYAt(x, z) + 1.0, z + 0.5)
     }
 
@@ -128,7 +132,7 @@ class TestContext internal constructor(
         // Wait until the client confirmed its spawn position and reported the world as loaded,
         // like a real client leaving the loading screen; before that interactions are ignored.
         val handle = (player as org.bukkit.craftbukkit.entity.CraftPlayer).handle
-        awaitCondition(options.joinTimeout, "$name to finish loading") { handle.connection.hasClientLoaded() }
+        awaitCondition(options.joinTimeout, "$name to finish loading") { de.chaoscaot.assayer.internal.version.ClientLoading.hasLoaded(handle) }
         client.sync(runtime.nms)
         options.gameMode?.let { player.gameMode = it }
         if (options.op) player.isOp = true

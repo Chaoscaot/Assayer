@@ -123,6 +123,7 @@ class AssayerEngine : TestEngine {
         try {
             val config = HarnessConfig.load(specs.map { (it.source.get() as ClassSource).javaClass })
             check(config.eulaAccepted) { EULA_MESSAGE }
+            HarnessLine.checkSupports(config.paperVersion)
             require(config.parallelServers >= 1) { "assayer.parallelServers must be at least 1, was ${config.parallelServers}" }
             val launch = ServerLaunch.prepare(config)
             val serverCount = if (launch.parallelSafe) config.parallelServers.coerceAtMost(specs.size) else 1

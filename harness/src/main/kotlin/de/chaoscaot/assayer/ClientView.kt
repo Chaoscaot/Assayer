@@ -1,11 +1,12 @@
 package de.chaoscaot.assayer
 
+import de.chaoscaot.assayer.internal.version.ReceivedPackets
+import de.chaoscaot.assayer.internal.version.Teams
 import io.papermc.paper.adventure.PaperAdventure
 import net.kyori.adventure.bossbar.BossBar
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
-import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.numbers.NumberFormat
 import net.minecraft.network.chat.numbers.StyledFormat
 import net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket
@@ -182,7 +183,7 @@ suspend fun Player.clientScoreboard(): ClientScoreboard {
     val bukkitSlots = slots.entries.associate { (slot, name) -> CraftScoreboardTranslations.toBukkitSlot(slot) to name }
     // Like the vanilla client: a sidebar for the viewer's team colour takes precedence.
     val ownTeamColor = teams.values.firstOrNull { name in it.entries }?.color
-    val sidebarName = ownTeamColor?.let { color -> PaperAdventure.asVanilla(color)?.let { slots[it.displaySlot()] } }
+    val sidebarName = ownTeamColor?.let { color -> Teams.sidebarSlot(color)?.let { slots[it] } }
         ?: slots[NmsDisplaySlot.SIDEBAR]
     val sidebar = sidebarName?.let(objectives::get)?.let { objective ->
         sidebarOf(objective, teams.values) { owner, value ->
@@ -204,11 +205,12 @@ private fun applyTeamPacket(teams: MutableMap<String, ClientTeam>, packet: Clien
     }
     var team = teams[name] ?: ClientTeam(name, Component.text(name), Component.empty(), Component.empty(), null, emptySet())
     packet.parameters.ifPresent { p ->
+        val parameters = Teams.parameters(p)
         team = team.copy(
-            displayName = PaperAdventure.asAdventure(p.displayName()),
-            prefix = PaperAdventure.asAdventure(p.playerPrefix()),
-            suffix = PaperAdventure.asAdventure(p.playerSuffix()),
-            color = p.color().orElse(null)?.let(PaperAdventure::asAdventure),
+            displayName = PaperAdventure.asAdventure(parameters.displayName),
+            prefix = PaperAdventure.asAdventure(parameters.prefix),
+            suffix = PaperAdventure.asAdventure(parameters.suffix),
+            color = parameters.color,
         )
     }
     when (packet.playerAction) {
@@ -270,16 +272,7 @@ data class ReceivedParticle(
 
 /** Particle packets received, oldest first. One packet may stand for many particles ([ReceivedParticle.count]). */
 suspend fun Player.particles(): List<ReceivedParticle> = receivedPackets().mapNotNull { packet ->
-    if (packet !is ClientboundLevelParticlesPacket) return@mapNotNull null
-    val key = BuiltInRegistries.PARTICLE_TYPE.getKey(packet.particle().type) ?: return@mapNotNull null
-    ReceivedParticle(
-        PaperAdventure.asAdventure(key),
-        Vector(packet.x(), packet.y(), packet.z()),
-        Vector(packet.xDist().toDouble(), packet.yDist().toDouble(), packet.zDist().toDouble()),
-        packet.xMaxSpeed(),
-        packet.count(),
-        packet.overrideLimiter(),
-    )
+    if (packet is ClientboundLevelParticlesPacket) ReceivedPackets.particle(packet) else null
 }
 
 // ---- resource packs ----
