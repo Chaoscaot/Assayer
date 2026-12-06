@@ -9,14 +9,16 @@ proof their plugin code works.
 - **Changing Assayer itself:** `./gradlew build` builds and checks the harness and Gradle plugin.
   `cd examples/demo-plugin && ./gradlew test` runs the demo suite against a real server, and
   `cd examples/monorepo && ./gradlew test` the multi-project example. Run both
-  before you finish. A change to the DSL updates `README.md` and `skills/assayer/` in the same
+  before you finish. A change to the DSL updates `skills/assayer/` in the same
   commit.
 
 The harness compiles against Paper server internals, once per group of Minecraft versions whose
 internals it uses are the same. `build-logic/src/main/kotlin/PaperTarget.kt` lists the supported
 versions, their groups ("lines") and default builds. Shared code is in `harness/src/main`; code
 that differs between versions is in `harness/src/versions/<range>` (for example `1.21.5-26.1` or
-`26.3+`), one object per difference, listed in `internal/version/Seams.kt`. Each line compiles the
+`26.3+`), one object per difference, listed in `internal/version/Seams.kt`. Differences that need no
+compile-time types branch on `Bukkit.getMinecraftVersion()` in `src/main` instead (`TickLoop`,
+`ConsoleCapture`). Each line compiles the
 range directories that hold all its versions. `harness` builds the newest line and
 `harness/lines/<id>` the older ones.
 
@@ -28,4 +30,4 @@ suite on the version with `cd examples/demo-plugin && ./gradlew test -PpaperVers
 and on every version whose line you changed. Names the harness reaches by reflection (`TickLoop`,
 `awaitingPositionFromClient` in `Players.kt`, `allPacketCounts` in `FakeClient.kt`) don't fail the
 compile; the demo suite catches them. A new newest version also means re-checking the logger names
-and prefix `console()` captures in `internal/runtime/ConsoleCapture.kt` and `ConsoleFeedback`.
+and prefix `console()` captures in `internal/runtime/ConsoleCapture.kt`.

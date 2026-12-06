@@ -1,10 +1,6 @@
 package de.chaoscaot.demo
 
-import de.chaoscaot.assayer.PaperSpec
-import de.chaoscaot.assayer.Tags
-import de.chaoscaot.assayer.plainText
-import de.chaoscaot.assayer.shouldBe
-import de.chaoscaot.assayer.shouldBeType
+import de.chaoscaot.assayer.*
 import org.bukkit.Difficulty
 import org.bukkit.Material
 

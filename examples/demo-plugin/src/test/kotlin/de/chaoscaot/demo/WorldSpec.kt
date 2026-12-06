@@ -1,21 +1,6 @@
 package de.chaoscaot.demo
 
-import de.chaoscaot.assayer.PaperSpec
-import de.chaoscaot.assayer.Tags
-import de.chaoscaot.assayer.actionBars
-import de.chaoscaot.assayer.command
-import de.chaoscaot.assayer.interact
-import de.chaoscaot.assayer.lastMessage
-import de.chaoscaot.assayer.messages
-import de.chaoscaot.assayer.leftClick
-import de.chaoscaot.assayer.shouldBe
-import de.chaoscaot.assayer.shouldBeLessThan
-import de.chaoscaot.assayer.shouldBeType
-import de.chaoscaot.assayer.shouldContainItem
-import de.chaoscaot.assayer.shouldContainMessage
-import de.chaoscaot.assayer.shouldHaveText
-import de.chaoscaot.assayer.titles
-import de.chaoscaot.assayer.plainText
+import de.chaoscaot.assayer.*
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.GameMode

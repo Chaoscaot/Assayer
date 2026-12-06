@@ -1,12 +1,6 @@
 package de.chaoscaot.demo
 
-import de.chaoscaot.assayer.PaperSpec
-import de.chaoscaot.assayer.Tags
-import de.chaoscaot.assayer.messages
-import de.chaoscaot.assayer.shouldBe
-import de.chaoscaot.assayer.shouldBeTrue
-import de.chaoscaot.assayer.shouldContainMessage
-import de.chaoscaot.assayer.shouldHaveSize
+import de.chaoscaot.assayer.*
 import org.bukkit.event.player.PlayerJoinEvent
 
 /** Plugin lifecycle and failure behaviour. */

@@ -1,14 +1,6 @@
 package de.chaoscaot.demo
 
-import de.chaoscaot.assayer.JoinResult
-import de.chaoscaot.assayer.PaperSpec
-import de.chaoscaot.assayer.Tags
-import de.chaoscaot.assayer.messages
-import de.chaoscaot.assayer.plainText
-import de.chaoscaot.assayer.shouldBe
-import de.chaoscaot.assayer.shouldBeInstanceOf
-import de.chaoscaot.assayer.shouldContainItem
-import de.chaoscaot.assayer.shouldContainMessage
+import de.chaoscaot.assayer.*
 import org.bukkit.Material
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent
 import org.bukkit.event.player.PlayerJoinEvent

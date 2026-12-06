@@ -29,25 +29,20 @@ internal object FastTicks {
     private var savedRate = 0f
 
     /** Runs [block] with fast ticks; used by the waits tests call. */
-    inline fun <T> fast(block: () -> T): T {
-        val token = enter(fast = true)
-        try {
-            return block()
-        } finally {
-            leave(fast = true, token)
-        }
-    }
+    inline fun <T> fast(block: () -> T): T = speed(true, block)
 
     /**
      * Runs [block] at normal speed even inside a fast wait: for the harness's waits on the fake
      * client, which Paper times out after a number of ticks, and for tick measurements.
      */
-    inline fun <T> normal(block: () -> T): T {
-        val token = enter(fast = false)
+    inline fun <T> normal(block: () -> T): T = speed(false, block)
+
+    inline fun <T> speed(fast: Boolean, block: () -> T): T {
+        val token = enter(fast)
         try {
             return block()
         } finally {
-            leave(fast = false, token)
+            leave(fast, token)
         }
     }
 

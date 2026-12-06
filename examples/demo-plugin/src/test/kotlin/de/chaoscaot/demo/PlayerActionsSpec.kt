@@ -1,18 +1,6 @@
 package de.chaoscaot.demo
 
-import de.chaoscaot.assayer.PaperSpec
-import de.chaoscaot.assayer.Tags
-import de.chaoscaot.assayer.attack
-import de.chaoscaot.assayer.dropHeldItem
-import de.chaoscaot.assayer.kickReason
-import de.chaoscaot.assayer.messages
-import de.chaoscaot.assayer.moveTo
-import de.chaoscaot.assayer.selectSlot
-import de.chaoscaot.assayer.shouldBe
-import de.chaoscaot.assayer.shouldContainMessage
-import de.chaoscaot.assayer.shouldHaveText
-import de.chaoscaot.assayer.sounds
-import de.chaoscaot.assayer.swapHands
+import de.chaoscaot.assayer.*
 import io.papermc.paper.event.player.AsyncChatEvent
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component

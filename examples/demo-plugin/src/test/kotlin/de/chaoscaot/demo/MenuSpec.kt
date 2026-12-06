@@ -1,16 +1,6 @@
 package de.chaoscaot.demo
 
-import de.chaoscaot.assayer.Click
-import de.chaoscaot.assayer.PaperSpec
-import de.chaoscaot.assayer.Tags
-import de.chaoscaot.assayer.click
-import de.chaoscaot.assayer.closeContainer
-import de.chaoscaot.assayer.messages
-import de.chaoscaot.assayer.shouldContainMessage
-import de.chaoscaot.assayer.rightClickAir
-import de.chaoscaot.assayer.shouldBe
-import de.chaoscaot.assayer.shouldContainItem
-import de.chaoscaot.assayer.shouldNotContainItem
+import de.chaoscaot.assayer.*
 import org.bukkit.Material
 import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.inventory.InventoryCloseEvent

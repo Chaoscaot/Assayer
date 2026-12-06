@@ -1,14 +1,6 @@
 package de.chaoscaot.demo
 
-import de.chaoscaot.assayer.PaperSpec
-import de.chaoscaot.assayer.Tags
-import de.chaoscaot.assayer.command
-import de.chaoscaot.assayer.lastMessage
-import de.chaoscaot.assayer.shouldBe
-import de.chaoscaot.assayer.shouldBeEmpty
-import de.chaoscaot.assayer.shouldContain
-import de.chaoscaot.assayer.shouldHaveText
-import de.chaoscaot.assayer.tabComplete
+import de.chaoscaot.assayer.*
 import com.destroystokyo.paper.event.server.AsyncTabCompleteEvent
 import org.bukkit.event.EventPriority
 import org.bukkit.event.player.PlayerCommandPreprocessEvent

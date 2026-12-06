@@ -1,17 +1,6 @@
 package de.chaoscaot.demo
 
-import de.chaoscaot.assayer.PaperSpec
-import de.chaoscaot.assayer.Tags
-import de.chaoscaot.assayer.command
-import de.chaoscaot.assayer.lastMessage
-import de.chaoscaot.assayer.messages
-import de.chaoscaot.assayer.shouldBe
-import de.chaoscaot.assayer.shouldContain
-import de.chaoscaot.assayer.shouldContainMessage
-import de.chaoscaot.assayer.shouldContainText
-import de.chaoscaot.assayer.shouldHaveText
-import de.chaoscaot.assayer.shouldNotContainMessage
-import de.chaoscaot.assayer.shouldStartWith
+import de.chaoscaot.assayer.*
 import org.bukkit.command.Command
 import org.bukkit.command.CommandSender
 import org.bukkit.event.player.PlayerCommandPreprocessEvent

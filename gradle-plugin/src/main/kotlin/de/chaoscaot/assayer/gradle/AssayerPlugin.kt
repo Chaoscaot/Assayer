@@ -221,18 +221,15 @@ internal data class BuildInfo(
 ) {
     companion object {
         fun load(): BuildInfo {
-            val p = properties("/assayer-build.properties")
-            val v = properties("/assayer-paper-versions.properties")
+            val v = Properties().apply { AssayerPlugin::class.java.getResourceAsStream("/assayer-paper-versions.properties")!!.use { load(it) } }
             val releases = v.getProperty("versions").split(',').associateWith { version ->
                 PaperRelease(
                     version, v.getProperty("$version.artifact"), v.getProperty("$version.build").toInt(),
                     v.getProperty("$version.channel"), v.getProperty("$version.java").toInt(),
                 )
             }
-            return BuildInfo(p.getProperty("version"), p.getProperty("group"), p.getProperty("paperVersion"), p.getProperty("junitPlatformMin"), releases)
+            return BuildInfo(v.getProperty("version"), v.getProperty("group"), v.getProperty("paperVersion"), v.getProperty("junitPlatformMin"), releases)
         }
-
-        private fun properties(name: String) = Properties().apply { AssayerPlugin::class.java.getResourceAsStream(name)!!.use { load(it) } }
     }
 }
 

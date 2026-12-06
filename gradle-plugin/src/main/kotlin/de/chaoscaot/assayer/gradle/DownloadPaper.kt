@@ -29,10 +29,6 @@ abstract class DownloadPaper : DefaultTask() {
     @get:Internal abstract val cacheFile: RegularFileProperty
     @get:OutputFile abstract val outputFile: RegularFileProperty
 
-    init {
-        outputs.upToDateWhen { outputFile.get().asFile.isFile }
-    }
-
     @TaskAction
     fun download() {
         val cached = cacheFile.get().asFile

@@ -1,10 +1,6 @@
 package de.chaoscaot.demo
 
-import de.chaoscaot.assayer.PaperSpec
-import de.chaoscaot.assayer.Tags
-import de.chaoscaot.assayer.shouldBe
-import de.chaoscaot.assayer.shouldBeFalse
-import de.chaoscaot.assayer.shouldBeTrue
+import de.chaoscaot.assayer.*
 
 /**
  * restartServer() stops the server between two tests and starts it again, so the plugin goes
