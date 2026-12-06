@@ -91,7 +91,7 @@ internal object FastTicks {
             active = wanted
         } catch (e: Throwable) {
             // Server internals changed: run every wait at normal speed rather than fail tests.
-            if (wanted) runCatching { access.restoreTickLength(savedNanos) }
+            if (ticks.nanosecondsPerTick() == FAST_NANOS && ticks.tickrate() == savedRate) runCatching { access.restoreTickLength(savedNanos) }
             enabled = false
             active = false
             Bukkit.getLogger().log(Level.WARNING, "Assayer: fastForwardTicks is not supported by this server, ticks run at normal speed", e)
