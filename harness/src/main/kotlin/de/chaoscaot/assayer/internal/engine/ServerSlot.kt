@@ -7,7 +7,6 @@ import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.WRITE
-import kotlin.math.abs
 
 /**
  * A server directory one server holds while it runs. Each server takes the first free one of
@@ -32,6 +31,7 @@ internal class ServerSlot private constructor(val dir: File, private val lock: F
 
     companion object {
         private const val MAX_SLOTS = 64
+        const val DIR_PROPERTY = "assayer.serverDir"
         private val held = HashSet<File>()
 
         fun acquire(base: File): ServerSlot {
@@ -66,7 +66,7 @@ internal class ServerSlot private constructor(val dir: File, private val lock: F
 
         /** Records the server process running in [dir], for [serverRunning]. */
         fun recordServer(dir: File, process: Process) {
-            File(dir.parentFile, "${dir.name}.pid").writeText("${process.pid()} ${startTime(process.toHandle())}")
+            File(dir.parentFile, "${dir.name}.pid").writeText(process.pid().toString())
         }
 
         /**
@@ -74,16 +74,13 @@ internal class ServerSlot private constructor(val dir: File, private val lock: F
          * killed. When unsure it says yes, which only costs skipping one directory.
          */
         private fun serverRunning(dir: File): Boolean = runCatching {
-            val (pid, started) = File(dir.parentFile, "${dir.name}.pid").takeIf { it.isFile }?.readText()?.trim()?.split(' ')
-                ?.takeIf { it.size == 2 } ?: return false
-            val process = pid.toLongOrNull()?.let { ProcessHandle.of(it).orElse(null) }?.takeIf { it.isAlive } ?: return false
-            // The start time tells the server apart from an unrelated process that got the same id
-            // later. JVMs compute it from the boot time they read, which can drift by a second.
-            val recorded = started.toLongOrNull() ?: return true
-            val now = startTime(process).toLongOrNull() ?: return true
-            abs(recorded - now) <= 2000
+            val pid = File(dir.parentFile, "${dir.name}.pid").takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull() ?: return false
+            val process = ProcessHandle.of(pid).orElse(null)?.takeIf { it.isAlive } ?: return false
+            // An unrelated process may have got the same id later; the server's command line names
+            // its directory. Start times would not do: clock changes shift them. The JDK reports only
+            // the first 4 KB of a command line on Linux, so the directory is the first JVM option.
+            val commandLine = process.info().commandLine().orElse(null) ?: return true
+            "-D$DIR_PROPERTY=${dir.absolutePath} " in "$commandLine "
         }.getOrDefault(true)
-
-        private fun startTime(process: ProcessHandle) = process.info().startInstant().map { it.toEpochMilli().toString() }.orElse("?")
     }
 }

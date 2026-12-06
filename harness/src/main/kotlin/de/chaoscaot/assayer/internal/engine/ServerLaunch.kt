@@ -66,6 +66,8 @@ internal class ServerLaunch private constructor(
 
     fun command(index: Int, port: Int, serverDir: File): List<String> = buildList {
         add(config.java.absolutePath)
+        // First, so it stays within the part of the command line ProcessHandle reports (see ServerSlot).
+        add("-D${ServerSlot.DIR_PROPERTY}=${serverDir.absolutePath}")
         if (archive != null || recording != null) {
             // The JDK's base archive was built without the native access flag below, so the JVM
             // logs an "[error][cds]" line about it on every start, although the archive works. That
