@@ -394,8 +394,8 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
   against the library versions the server loads for the plugin, not the ones on the test classpath.
 - **Console output comes from the log.** `console(...)` collects the console sender's messages
   and vanilla feedback printed while the command runs, including `Bukkit.broadcast` messages, as
-  plain text: `messages` lose their colours, translations render in the JVM's default locale, and
-  messages sent later or from another thread are missed.
+  plain text: `messages` lose their colours, plugin translations render in the JVM's default
+  locale, and messages sent later or from another thread are missed.
 - **Gradle only.** Specs need the config the Gradle plugin writes. IntelliJ's "run test" works when
   it delegates to Gradle, which is the default.
 - **JUnit 6.** The engine uses JUnit Platform 6.1. Projects still on JUnit 5 need to upgrade.
