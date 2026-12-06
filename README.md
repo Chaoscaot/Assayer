@@ -186,9 +186,21 @@ player.actionBars()
 player.titles(); player.subtitles()
 player.sounds()          // e.g. Key.key("entity.experience_orb.pickup")
 player.kickReason        // reason on the disconnect screen
-player.packets<ClientboundBossEventPacket>()   // raw packets, needs NMS on your classpath
-player.clearReceived()
+player.particles()       // type key, position, offset, speed, count
+player.resourcePacks()   // resource pack requests: id, url, hash, required, prompt
+player.clearReceived()   // forget the history above
+
+// What the client shows right now, kept across clearReceived()
+player.bossBars()        // name, progress, color, overlay, flags
+player.sidebar()         // title and lines as drawn, team prefixes and suffixes included
+player.scoreboard()      // objectives, display slots, teams
+player.tabListHeader(); player.tabListFooter()
 ```
+
+The scoreboard view is built from the packets, so it also covers libraries that send scoreboard
+packets themselves instead of using a Bukkit `Scoreboard`. `packets<T>()` and `receivedPackets()`
+return the raw server packets for everything else, but need server internals on the test
+classpath.
 
 These accessors are `suspend` on purpose. Paper holds outbound packets behind ones that aren't
 ready (chunks waiting for light) and only drains that queue while the server ticks. Blocking the
@@ -416,6 +428,11 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
   that Gradle run, so add the `assayerConfig` task to the run configuration's "Before launch" list.
   Without it, a found config older than a spec class gets a warning, and tests the server's copy
   of the spec lacks are skipped.
+- **Raw packets need server internals.** Typed accessors cover chat, action bars, titles,
+  sounds, boss bars, the scoreboard, the tab list header and footer, particles and resource pack
+  requests. Other packets (entity metadata, block changes sent to one client, custom payloads)
+  only come through `packets<T>()`, and `receivePacket` takes server packets, which aren't on the
+  test classpath by default.
 - **JUnit 6.** The engine uses JUnit Platform 6.1. Projects still on JUnit 5 need to upgrade.
 
 ## Repository layout

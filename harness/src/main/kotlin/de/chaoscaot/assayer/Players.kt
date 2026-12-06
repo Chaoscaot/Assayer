@@ -242,8 +242,14 @@ fun Player.closeContainer() = receivePacket(ServerboundContainerClosePacket(nms.
 /** Suspends until every packet sent to this player so far has reached its client. */
 suspend fun Player.syncClient() = client.sync(runtime.nms)
 
-/** Every clientbound packet received so far, oldest first. */
+/** Every clientbound packet received since the last [clearReceived], oldest first. */
 suspend fun Player.receivedPackets(): List<Packet<*>> {
+    val all = allReceivedPackets()
+    return all.subList(minOf(client.clearedCount, all.size), all.size)
+}
+
+/** Every clientbound play packet since joining, ignoring [clearReceived]. */
+internal suspend fun Player.allReceivedPackets(): List<Packet<*>> {
     val c = client
     c.sync(runtime.nms)
     return c.received.toList()
@@ -287,10 +293,13 @@ suspend fun Player.sounds(): List<Key> =
 /** Reason shown on the disconnect screen if the player was kicked, else null. */
 val Player.kickReason: Component? get() = client.disconnectReason
 
-/** Forgets every packet received so far, so later assertions only see new ones. */
+/**
+ * Forgets every packet received so far, so later assertions only see new ones. What the client
+ * currently shows ([bossBars], [scoreboard], [tabListHeader]) stays as it is.
+ */
 suspend fun Player.clearReceived() {
     client.sync(runtime.nms)
-    client.received.clear()
+    client.clearedCount = client.received.size
 }
 
 /** Disconnects the client and waits until the server has processed the quit. */

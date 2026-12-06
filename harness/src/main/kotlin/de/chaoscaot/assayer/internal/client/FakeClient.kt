@@ -65,7 +65,11 @@ import kotlin.time.Duration.Companion.seconds
  * answer (keep-alive, ping, teleport confirmation, chunk batches, known packs, code of conduct).
  */
 internal class FakeClient(val name: String, private val information: ClientInformation) {
+    /** Every play packet received since joining. Never cleared: client-state accessors replay it. */
     val received = CopyOnWriteArrayList<Packet<*>>()
+
+    /** Number of packets in [received] that `clearReceived()` hid from the history accessors. */
+    @Volatile var clearedCount = 0
     val joined = CompletableFuture<Unit>()
 
     @Volatile var disconnectReason: Component? = null
