@@ -147,11 +147,12 @@ internal class ServerSession(
         }
         val text = paperGlobal.readText()
         val key = Regex("(?m)^(\\s+enable-nether:).*$")
-        val misc = Regex("(?m)^misc:[ \t]*\r?\n([ \t]+)")
+        // `misc:` (maybe with a comment), then blank or comment lines, then its first key, whose indent the new key copies.
+        val misc = Regex("(?m)^misc:[ \t]*(#.*)?\r?\n(?:[ \t]*(?:#.*)?\r?\n)*([ \t]+)(?=[^#\\s])")
         val updated = when {
             // A paper-global.yml from serverFiles that sets the key keeps its value.
             key.containsMatchIn(text) -> if (PAPER_GLOBAL in serverFiles()) return else key.replace(text) { "${it.groupValues[1]} $enableNether" }
-            misc.containsMatchIn(text) -> misc.find(text)!!.let { text.replaceRange(it.range, "${it.value}enable-nether: $enableNether\n${it.groupValues[1]}") }
+            misc.containsMatchIn(text) -> misc.find(text)!!.let { text.replaceRange(it.range, "${it.value}enable-nether: $enableNether\n${it.groupValues[2]}") }
             Regex("(?m)^misc:").containsMatchIn(text) -> return
             else -> text.trimEnd() + "\nmisc:\n  enable-nether: $enableNether\n"
         }
