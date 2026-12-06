@@ -240,12 +240,13 @@ class RestartSpec : PaperSpec({
 Each restart costs a server start (about 5 seconds). Values kept in the spec body don't survive it,
 only the server's files do. The server gets a new port unless `serverProperties` sets `server-port`.
 `origin` and generated player names keep counting, so a test after the restart sees what an
-earlier test built only at that test's coordinates, and needs the same explicit name
-(`player("Alice")`) to find a player's saved data. The spec's own `beforeAll` and `afterAll` run
-again on each server. A run that selects only the tests on one side of a restart skips it. Tests
-after a restart usually depend on the ones before it, so run the whole spec. If a plugin isn't
-enabled again after the restart, for example because its `onEnable` threw, the rest of the spec
-fails; errors in `onDisable` only show in the server log, so assert what it saved.
+earlier test built only at that test's coordinates. To find a player's saved data, join with the
+same name in both tests, after the restart with `player("Alice") { keepPlayerData = true }`. The
+spec's own `beforeAll` and `afterAll` run again on each server. A run that selects only the tests
+on one side of a restart skips it. Tests after a restart usually depend on the ones before it, so
+run the whole spec. If a plugin isn't enabled again after the restart, for example because its
+`onEnable` threw, the rest of the spec fails; errors in `onDisable` only show in the server log,
+so assert what it saved.
 
 ### Performance tests
 
