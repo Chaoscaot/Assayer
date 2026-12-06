@@ -353,7 +353,7 @@ spacing and reads higher. What doesn't speed up is everything that runs on the c
 - A failing `eventually` or `awaitCondition` runs up to 1000 ticks a second until its wall-clock
   timeout, so time of day, weather and growth move on further before the next test.
 
-Assayer's own waits on the fake client and `measureTicks` run at normal speed. Leave the option
+Joining, teleport confirmation and `measureTicks` run at normal speed. Leave the option
 off for tests that rely on any of the above.
 
 ### Plugins from other projects

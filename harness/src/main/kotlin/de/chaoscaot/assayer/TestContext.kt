@@ -314,12 +314,12 @@ class TestContext internal constructor(
     }
 
     /** Measures the server's tick durations over the next [ticks] ticks (MSPT). */
-    suspend fun measureTicks(ticks: Int = 100, during: suspend () -> Unit = {}): TickStats {
+    suspend fun measureTicks(ticks: Int = 100, during: suspend () -> Unit = {}): TickStats = FastTicks.normal {
+        // At normal speed, so the ticks measured are the ones the server runs in production.
         val durations = mutableListOf<Double>()
         val listener = listen<ServerTickEndEvent>(EventPriority.MONITOR) { durations += it.tickDuration }
         during()
-        // At normal speed, so the ticks measured are the ones the server runs in production.
-        FastTicks.normal { awaitCondition(timeout = (ticks * 200).milliseconds + 5.seconds, message = "$ticks ticks") { durations.size >= ticks } }
+        awaitCondition(timeout = (ticks * 200).milliseconds + 5.seconds, message = "$ticks ticks") { durations.size >= ticks }
         HandlerList.unregisterAll(listener)
         val stats = TickStats(durations.average(), durations.max(), durations.size)
         report("ticks", stats.toString())

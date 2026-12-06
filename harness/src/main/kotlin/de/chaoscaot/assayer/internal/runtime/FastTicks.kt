@@ -59,7 +59,8 @@ internal object FastTicks {
     }
 
     fun leave(fast: Boolean, token: Int) {
-        if (token != generation) return
+        // Off the main thread (a block run inline at shutdown) the count stays for reset() to clear.
+        if (token != generation || !Bukkit.isPrimaryThread()) return
         if (fast) fastDepth-- else normalDepth--
         update()
     }
@@ -90,6 +91,7 @@ internal object FastTicks {
             active = wanted
         } catch (e: Throwable) {
             // Server internals changed: run every wait at normal speed rather than fail tests.
+            if (wanted) runCatching { access.restoreTickLength(savedNanos) }
             enabled = false
             active = false
             Bukkit.getLogger().log(Level.WARNING, "Assayer: fastForwardTicks is not supported by this server, ticks run at normal speed", e)
@@ -100,7 +102,9 @@ internal object FastTicks {
      * Paper fixes the next tick's deadline when a tick starts, before the test code in it runs.
      * Changing only the tick length would make the first tick of a wait still take 50 ms and the
      * tick after it come 1 ms later, so the deadline is moved too: the current tick's period
-     * restarts at its start time and the next tick is due one new tick length later.
+     * restarts at its start time and the next tick is due one new tick length later. A wait that
+     * starts between ticks, not inside one, still gets one tick at the old spacing: the loop has
+     * already read the deadline for its pause.
      */
     private class Access {
         private val server = MinecraftServer.getServer()
@@ -111,11 +115,14 @@ internal object FastTicks {
         private val nextTickTime = field(MinecraftServer::class.java, "nextTickTimeNanos")
 
         fun setTickLength(nanos: Long) {
-            nanosPerTick.setLong(server.tickRateManager(), nanos)
             val tickStart = currentTickStart.getLong(server)
             setLastPeriod.invoke(schedule, tickStart)
             nextTickTime.setLong(server, tickStart + nanos)
+            // Last, so a failure above leaves the tick length as it was.
+            nanosPerTick.setLong(server.tickRateManager(), nanos)
         }
+
+        fun restoreTickLength(nanos: Long) = nanosPerTick.setLong(server.tickRateManager(), nanos)
 
         private fun field(owner: Class<*>, name: String) = owner.getDeclaredField(name).apply { isAccessible = true }
     }
