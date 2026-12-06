@@ -256,6 +256,7 @@ assayer {
     freshWorld = true                        // delete the world before each run
     showServerOutput = false                 // the log is always in build/assayer/server/logs
     parallelServers = 2                      // default: 1
+    fastForwardTicks = true                  // default: false
     providedByPlugin.from(configurations.named("pluginLibraries")) // libraries your PluginLoader adds
 }
 ```
@@ -337,6 +338,15 @@ which adds about 15 seconds once per JDK, Paper build and `jvmArgs`. The archive
 sharing flag in `jvmArgs`, such as `-Xshare:off`, turns this off. Runs on CI (the `CI` environment
 variable is set) and runs with a Java agent or debugger use an existing archive but never record
 one. Delete the `cds` directory to record it again. Paper runs on the system class loader this way, not Paperclip's.
+
+### Fast-forwarding ticks
+
+With `fastForwardTicks = true`, the server runs ticks back to back, up to 1000 a second, while a
+test waits in `awaitTicks`, `nextTick`, `awaitCondition` or `eventually`. Scheduled tasks, growth
+and other tick-based code see the same ticks as before, in less wall-clock time. Paper still
+reports a tick rate of 20 and players get no tick-rate packet. Code that compares ticks with the
+clock can tell: a 20-tick task no longer takes a second, and `System.currentTimeMillis()` moves
+less per tick. Timeouts stay in wall-clock time. Leave it off for such tests.
 
 ### Plugins from other projects
 

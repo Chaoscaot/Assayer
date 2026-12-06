@@ -3,6 +3,7 @@ package de.chaoscaot.assayer
 import com.destroystokyo.paper.event.server.ServerTickEndEvent
 import de.chaoscaot.assayer.internal.client.FakeClient
 import de.chaoscaot.assayer.internal.client.KickedException
+import de.chaoscaot.assayer.internal.runtime.FastTicks
 import de.chaoscaot.assayer.internal.runtime.HarnessRuntime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -145,19 +146,21 @@ class TestContext internal constructor(
     // ---- time ----
 
     /** Suspends while the server runs [ticks] ticks. */
-    suspend fun awaitTicks(ticks: Int) = de.chaoscaot.assayer.internal.runtime.awaitTicks(runtime.plugin, ticks.toLong())
+    suspend fun awaitTicks(ticks: Int) = FastTicks.during { de.chaoscaot.assayer.internal.runtime.awaitTicks(runtime.plugin, ticks.toLong()) }
 
     suspend fun nextTick() = awaitTicks(1)
 
     /** Suspends until [condition] is true, checking once per tick. */
     suspend fun awaitCondition(timeout: Duration = 5.seconds, message: String = "condition", condition: () -> Boolean) {
-        withTimeoutOrNull(timeout) {
-            while (!condition()) nextTick()
+        FastTicks.during {
+            withTimeoutOrNull(timeout) {
+                while (!condition()) nextTick()
+            }
         } ?: fail("timed out after $timeout waiting for $message")
     }
 
     /** Retries [block] every tick until it stops throwing, then returns its result. */
-    suspend fun <T> eventually(timeout: Duration = 5.seconds, block: suspend () -> T): T {
+    suspend fun <T> eventually(timeout: Duration = 5.seconds, block: suspend () -> T): T = FastTicks.during {
         val mark = TimeSource.Monotonic.markNow()
         var last: Throwable? = null
         while (mark.elapsedNow() < timeout) {

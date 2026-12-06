@@ -87,6 +87,13 @@ abstract class AssayerExtension {
      */
     abstract val parallelServers: Property<Int>
 
+    /**
+     * While a test waits for ticks (`awaitTicks`, `nextTick`, `awaitCondition`, `eventually`), run
+     * them back to back instead of 20 a second. Tick-based code sees the same ticks, but they pass
+     * in less wall-clock time, so code that compares ticks with the clock can tell. Defaults to false.
+     */
+    abstract val fastForwardTicks: Property<Boolean>
+
     /** Echo the server console into the Gradle output. The log is always written to the server directory. */
     abstract val showServerOutput: Property<Boolean>
 

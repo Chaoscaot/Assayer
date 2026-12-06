@@ -45,6 +45,7 @@ class AssayerPlugin : Plugin<Project> {
         ext.freshWorld.convention(true)
         ext.showServerOutput.convention(false)
         ext.parallelServers.convention(1)
+        ext.fastForwardTicks.convention(false)
         ext.configureDependencies.convention(true)
         ext.pluginJar.convention(project.tasks.named("jar", AbstractArchiveTask::class.java).flatMap { it.archiveFile })
         project.pluginManager.withPlugin("com.gradleup.shadow") {
@@ -147,6 +148,7 @@ class AssayerPlugin : Plugin<Project> {
             t.freshWorld.set(ext.freshWorld)
             t.showServerOutput.set(ext.showServerOutput)
             t.parallelServers.set(ext.parallelServers)
+            t.fastForwardTicks.set(ext.fastForwardTicks)
             t.eula.set(ext.acceptEula)
             t.outputFile.set(project.layout.buildDirectory.file("assayer/config.properties"))
         }

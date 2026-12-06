@@ -32,6 +32,7 @@ assayer {
     // Some plugins read meaning from the world's name, e.g. the owner's id on a per-player server.
     worldName = "42"
     parallelServers = 2 // the specs run on two servers at once
+    fastForwardTicks = true // awaitTicks and eventually don't wait 50 ms per tick
 }
 
 // Run subsets by tag: ./gradlew unitTest / e2eTest
