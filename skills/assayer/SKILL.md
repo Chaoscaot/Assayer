@@ -204,7 +204,8 @@ you can name why that was not possible.
   world changes persist between the tests and specs of one server. Never make one spec depend on
   another. A second test run started at the same time works too: every server locks the first
   free `build/assayer/server*` directory, so which directory a spec's server gets can change
-  between runs. A server crash names its log file. Otherwise, to find which server ran a spec,
+  between runs. On a file system without file locks (some network mounts) only one test JVM may
+  run at a time. A server crash names its log file. Otherwise, to find which server ran a spec,
   search the newest `latest.log` files for its test player names or messages; older ones may be
   left from earlier runs, newer ones from a run going on at the same time.
 - The world is reset every run (with `freshWorld`, the default), but the rest of each
