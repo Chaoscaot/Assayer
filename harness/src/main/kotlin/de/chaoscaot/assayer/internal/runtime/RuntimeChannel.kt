@@ -27,7 +27,14 @@ internal class RuntimeChannel(private val socket: Socket) : AutoCloseable {
     fun next(): SpecSelection? {
         send(Wire.NEXT) {}
         return when (val type = input.readInt()) {
-            Wire.SPEC -> SpecSelection(input.readUTF(), input.readInt(), input.readInt(), input.readInt(), List(input.readInt()) { input.readPath() })
+            Wire.SPEC -> SpecSelection(
+                className = input.readUTF(),
+                segment = input.readInt(),
+                testIndex = input.readInt(),
+                playerCount = input.readInt(),
+                enabledPlugins = input.readPath(),
+                testPaths = List(input.readInt()) { input.readPath() },
+            )
             Wire.END -> null
             else -> error("Expected SPEC or END, got $type")
         }
@@ -60,6 +67,7 @@ internal class RuntimeChannel(private val socket: Socket) : AutoCloseable {
         writeInt(resume.segment)
         writeInt(resume.testIndex)
         writeInt(resume.playerCount)
+        writePath(resume.enabledPlugins)
     }
 
     @Synchronized

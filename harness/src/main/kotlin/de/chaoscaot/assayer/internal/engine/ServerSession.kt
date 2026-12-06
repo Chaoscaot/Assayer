@@ -41,6 +41,8 @@ internal class ServerSession(
     private var process: Process? = null
     /** Whether [awaitExit] had to kill the current process. */
     private var killed = false
+    /** Whether the current process was started again by `restartServer()`; it doesn't record the startup cache. */
+    private var restarted = false
     private var output: Thread? = null
     /** Whether the server reported that every spec it took has run. */
     @Volatile private var completed = false
@@ -58,7 +60,7 @@ internal class ServerSession(
     /** Where the next process resumes after `restartServer()`. */
     private var resume: Resume? = null
 
-    private class Resume(val spec: SpecDescriptor, val segment: Int, val testIndex: Int, val playerCount: Int)
+    private class Resume(val spec: SpecDescriptor, val segment: Int, val testIndex: Int, val playerCount: Int, val enabledPlugins: List<String>)
 
     /**
      * Runs specs until the queue is empty. Throws if the server failed; specs it had taken are
@@ -67,32 +69,31 @@ internal class ServerSession(
     fun run(queue: SpecQueue, listener: EngineExecutionListener) {
         prepareServerDirectory()
         var restarts = 0
-        while (true) {
-            val crash = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { serverSocket ->
-                val socket = launch.starting {
-                    try {
-                        startServer(serverSocket.localPort, restarted = restarts > 0)
-                        awaitConnection(serverSocket)
-                    } catch (t: Throwable) {
-                        stopProcess()
-                        // After a restart, the spec that asked for it is still open.
-                        failOpen(listener, t)
-                        throw t
+        try {
+            while (true) {
+                val crash = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { serverSocket ->
+                    val socket = launch.starting {
+                        try {
+                            startServer(serverSocket.localPort, restarted = restarts > 0)
+                            awaitConnection(serverSocket)
+                        } catch (t: Throwable) {
+                            stopProcess()
+                            throw t
+                        }
                     }
+                    socket.soTimeout = TimeUnit.MINUTES.toMillis(10).toInt()
+                    socket.use { exchange(it, queue, listener) }
                 }
-                socket.soTimeout = TimeUnit.MINUTES.toMillis(10).toInt()
-                socket.use { exchange(it, queue, listener) }
-            }
-            awaitExit()
-            if (crash != null) throw crash
-            if (resume == null) return
-            restarts++
-            try {
+                awaitExit()
+                if (crash != null) throw crash
+                if (resume == null) return
+                restarts++
                 prepareRestart()
-            } catch (t: Throwable) {
-                failOpen(listener, t)
-                throw t
             }
+        } catch (t: Throwable) {
+            // After a restart, the spec that asked for it is still open.
+            failOpen(listener, t)
+            throw t
         }
     }
 
@@ -103,12 +104,16 @@ internal class ServerSession(
     private fun prepareRestart() {
         // A server that had to be killed, or crashed, may not have saved what the next tests read.
         val p = process!!
-        if (killed || p.exitValue() != 0) {
-            throw ServerCrashedException("The server did not stop cleanly for restartServer() (exit code ${p.exitValue()})", tail())
+        if (killed) {
+            throw ServerCrashedException(
+                "The server did not stop within ${launch.shutdownTimeoutSeconds(index, recording = !restarted)}s for restartServer() and was killed",
+                tail(),
+            )
         }
-        if (index == 0) launch.exited(index, p.exitValue(), completed = false)
+        if (p.exitValue() != 0) throw ServerCrashedException("The server exited with code ${p.exitValue()} when stopping for restartServer()", tail())
+        launch.exited(index, p.exitValue(), completed = true)
         // The process has exited, so its output ends; the next process appends to the same log.
-        output?.join()
+        output?.join(30_000)
         logFile.appendText("---- restartServer(): starting the server again ----\n")
         startedAt = 0
         // Connections of the stopped server can still hold its port (see freePort). A port the
@@ -306,6 +311,7 @@ internal class ServerSession(
     private fun startServer(port: Int, restarted: Boolean) {
         logFile.parentFile.mkdirs()
         killed = false
+        this.restarted = restarted
         val p = ProcessBuilder(launch.command(index, port, serverDir, record = !restarted))
             .directory(serverDir)
             .redirectErrorStream(true)
@@ -349,10 +355,10 @@ internal class ServerSession(
 
     private fun awaitExit() {
         val p = process ?: return
-        if (!p.waitFor(launch.shutdownTimeoutSeconds(index), TimeUnit.SECONDS)) {
+        if (!p.waitFor(launch.shutdownTimeoutSeconds(index, recording = !restarted), TimeUnit.SECONDS)) {
             killed = true
             p.destroy()
-            if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly()
+            if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly().waitFor(10, TimeUnit.SECONDS)
         }
     }
 
@@ -408,6 +414,7 @@ internal class ServerSession(
                             output.writeInt(resumed?.segment ?: 0)
                             output.writeInt(resumed?.testIndex ?: 0)
                             output.writeInt(resumed?.playerCount ?: 0)
+                            output.writePath(resumed?.enabledPlugins.orEmpty())
                             val tests = spec.descendants.filter { it.isTest }
                             output.writeInt(tests.size)
                             tests.forEach { output.writePath(it.wirePath.drop(1)) }
@@ -457,8 +464,9 @@ internal class ServerSession(
                         val segment = input.readInt()
                         val testIndex = input.readInt()
                         val playerCount = input.readInt()
+                        val enabledPlugins = input.readPath()
                         check(spec != null && spec in started) { "The server asked to restart for a spec it is not running" }
-                        resume = Resume(spec, segment, testIndex, playerCount)
+                        resume = Resume(spec, segment, testIndex, playerCount, enabledPlugins)
                         return null
                     }
                     Wire.DONE -> {

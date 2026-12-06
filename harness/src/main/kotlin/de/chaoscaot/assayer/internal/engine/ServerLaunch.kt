@@ -64,8 +64,8 @@ internal class ServerLaunch private constructor(
     private class Recording(val tmp: File, val target: File, val failed: File)
 
     /** The JVM writes the archive as it exits, so server 1 gets longer to stop while recording. */
-    fun shutdownTimeoutSeconds(index: Int): Long =
-        config.shutdownTimeoutSeconds + if (recording != null && index == 0) RECORDING_SECONDS else 0
+    fun shutdownTimeoutSeconds(index: Int, recording: Boolean = true): Long =
+        config.shutdownTimeoutSeconds + if (recording && this.recording != null && index == 0) RECORDING_SECONDS else 0
 
     /** The server JVM's feature version, from its `release` file; 0 if unknown. */
     private val javaFeatureVersion: Int by lazy {

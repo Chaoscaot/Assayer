@@ -238,11 +238,14 @@ class RestartSpec : PaperSpec({
 ```
 
 Each restart costs a server start (about 5 seconds). Values kept in the spec body don't survive it,
-only the server's files do. The spec's own `beforeAll` and `afterAll` run again on each server. A
-run that selects only the tests on one side of a restart skips it. Tests after a restart usually
-depend on the ones before it, so run the whole spec. If a plugin isn't enabled again after the
-restart, for example because its `onEnable` threw, the rest of the spec fails; errors in `onDisable`
-only show in the server log.
+only the server's files do. The server gets a new port unless `serverProperties` sets `server-port`.
+`origin` and generated player names keep counting, so a test after the restart sees what an
+earlier test built only at that test's coordinates, and needs the same explicit name
+(`player("Alice")`) to find a player's saved data. The spec's own `beforeAll` and `afterAll` run
+again on each server. A run that selects only the tests on one side of a restart skips it. Tests
+after a restart usually depend on the ones before it, so run the whole spec. If a plugin isn't
+enabled again after the restart, for example because its `onEnable` threw, the rest of the spec
+fails; errors in `onDisable` only show in the server log, so assert what it saved.
 
 ### Performance tests
 
@@ -485,8 +488,9 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
 - **No disabling and re-enabling a plugin in place.** Paper closes a plugin's class loader when it
   disables it, for `paper-plugin.yml` and `plugin.yml` plugins alike, so neither the plugin nor the
   tests can load its classes afterwards and Paper can't load it again either. `restart(plugin)`
-  therefore always fails, and Kotlin code calling it doesn't compile. Use `restartServer()` between two tests instead, which costs a server
-  start (see [Lifecycle and failure tests](#lifecycle-and-failure-tests)).
+  therefore always fails, and Kotlin code calling it doesn't compile. Use `restartServer()` between
+  two tests instead, which costs a server start (see
+  [Lifecycle and failure tests](#lifecycle-and-failure-tests)).
 - **Libraries from a PluginLoader.** Libraries on your plugin's `runtimeClasspath` (Kotlin, for
   example) or in its `plugin.yml` `libraries:` list are left out of the harness jar so tests use the
   plugin's copy. Assayer can't see what a `PluginLoader` adds, or the `libraries:` of other plugins

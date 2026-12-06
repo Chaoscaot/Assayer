@@ -9,8 +9,8 @@ import de.chaoscaot.assayer.TestNode
 import de.chaoscaot.assayer.internal.RemoteFailure
 import de.chaoscaot.assayer.internal.Wire
 import kotlinx.coroutines.TimeoutCancellationException
-import org.bukkit.Bukkit
 import kotlinx.coroutines.withTimeout
+import org.bukkit.Bukkit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -19,11 +19,21 @@ internal data class SpecSelection(
     val segment: Int,
     val testIndex: Int,
     val playerCount: Int,
+    val enabledPlugins: List<String>,
     val testPaths: List<List<String>>,
 )
 
-/** Where the next server picks up after `restartServer()`, and the counters it continues. */
-internal data class Resume(val className: String, val segment: Int, val testIndex: Int, val playerCount: Int)
+/**
+ * Where the next server picks up after `restartServer()`, the counters it continues and the
+ * plugins that must be enabled on it again.
+ */
+internal data class Resume(
+    val className: String,
+    val segment: Int,
+    val testIndex: Int,
+    val playerCount: Int,
+    val enabledPlugins: List<String>,
+)
 
 /** Executes selected tests on the main thread, depth first, reporting each node over [channel]. */
 internal class TestRunner(
@@ -37,7 +47,10 @@ internal class TestRunner(
     suspend fun run(): Resume? {
         while (true) {
             val selection = channel.next() ?: return null
-            runSpec(selection)?.let { return Resume(selection.className, it, testIndex, TestContext.playerCounter.get()) }
+            runSpec(selection)?.let { segment ->
+                val enabled = Bukkit.getPluginManager().plugins.filter { it.isEnabled }.map { it.name }
+                return Resume(selection.className, segment, testIndex, TestContext.playerCounter.get(), enabled)
+            }
         }
     }
 
@@ -69,10 +82,12 @@ internal class TestRunner(
         }
         if (resumed) {
             // onEnable failing makes Paper disable the plugin; tests would otherwise see a half-started plugin.
-            val disabled = Bukkit.getPluginManager().plugins.filter { !it.isEnabled }.map { it.name }
+            val manager = Bukkit.getPluginManager()
+            val disabled = selection.enabledPlugins.filter { manager.getPlugin(it)?.isEnabled != true }
             if (disabled.isNotEmpty()) {
                 channel.finished(specPath, Wire.STATUS_FAILED, AssertionError(
-                    "Plugins $disabled are not enabled after restartServer(); see the server log for the error",
+                    "Plugins $disabled were enabled before restartServer() but not on the restarted server; " +
+                        "see the server log for the error",
                 ))
                 return null
             }

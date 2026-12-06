@@ -255,7 +255,8 @@ you can name why that was not possible.
   call `restartServer()` between two tests at the top level of the spec. It stops the server and
   starts it again in the same directory, which costs a server start (about 5 s). Only the server's
   files carry over, not values in the spec body; the spec's `beforeAll`/`afterAll` run again on each
-  server. Running only the tests on one side of it skips the restart, so run the whole spec. A
+  server. `origin` and generated player names keep counting, so use an explicit name
+  (`player("Alice")`) in both tests to reach a player's saved data. Running only the tests on one side of it skips the restart, so run the whole spec. A
   plugin that isn't enabled again after the restart fails the rest of the spec; errors in
   `onDisable` only show in the server log, so assert what it saved.
 - `console("cmd")` runs as the real `ConsoleCommandSender` and captures what the console prints

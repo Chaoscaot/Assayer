@@ -102,8 +102,8 @@ open class ContainerScope internal constructor(internal val node: ContainerNode)
      * again in the same directory: plugins go through a real `onDisable` and `onEnable`, and the
      * world and plugin data stay. Only at the top level of a spec. Each restart costs a server
      * start. Values in the spec body don't survive it; the server's files do. The spec's own
-     * `beforeAll` and `afterAll` run again on each server. A restart with no selected test on
-     * either side of it is left out.
+     * `beforeAll` and `afterAll` run again on each server. A restart is left out when no selected
+     * test comes before it or none comes after it.
      */
     fun restartServer() {
         check(node.parent == null) { "restartServer() must be called at the top level of a spec, not inside '${node.name}'" }
