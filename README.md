@@ -59,7 +59,8 @@ assayer {
 ```
 
 Put specs in `src/test/kotlin` and run `./gradlew test`. The plugin adds the harness, `paper-api`
-and the JUnit launcher to the test classpath, downloads Paper and builds your plugin jar.
+and the JUnit launcher to the test classpath, downloads Paper and builds your plugin jar. A
+project on JUnit 5 stays on JUnit 5.
 
 Releases are on the Gradle Plugin Portal and Maven Central (`de.chaoscaot.assayer:harness`).
 To build against a local checkout instead, include this repository as a composite build like
@@ -433,7 +434,16 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
   requests. Other packets (entity metadata, block changes sent to one client, custom payloads)
   only come through `packets<T>()`, and `receivePacket` takes server packets, which aren't on the
   test classpath by default.
-- **JUnit 6.** The engine uses JUnit Platform 6.1. Projects still on JUnit 5 need to upgrade.
+- **JUnit 5.8.2 or newer.** The engine runs on JUnit Platform 1.8.2 (JUnit 5.8.2) and newer,
+  including JUnit 6. Through JUnit's Gradle module metadata, the launcher Assayer adds follows the
+  JUnit version your build already uses, also when JUnit only comes through another library such as
+  `kotlin("test")`. A build with no JUnit of its own runs on Platform 1.8.2; add `junit-jupiter` in
+  the version you want to change that. JUnit 5 versions before 5.8.2 are raised to 5.8.2; a build
+  that enforces an older version is unsupported. A repository that serves JUnit without `.module`
+  files, such as a `mavenLocal()` filled by Maven, leaves the launcher at 1.8.2, and discovery can
+  fail with `TestEngine with ID 'junit-jupiter' failed to discover tests`. Then declare the launcher
+  in your Platform version, e.g.
+  `testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.12.2")` for JUnit 5.12.2.
 
 ## Repository layout
 
@@ -443,7 +453,7 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
 | `gradle-plugin/` | `de.chaoscaot.assayer` Gradle plugin |
 | `build-logic/` | patches the Paper server jar (from Mojang's jar plus Paper's bsdiff patch) so the harness compiles against server internals |
 | `examples/demo-plugin/` | a Kotlin Paper plugin with 65 tests of every kind above |
-| `examples/monorepo/` | a plugin and the shared library plugin it depends on, plus a `plugin.yml` plugin with `libraries:`, built in one Gradle build |
+| `examples/monorepo/` | a plugin and the shared library plugin it depends on, plus a `plugin.yml` plugin with `libraries:` that stays on JUnit 5, built in one Gradle build |
 
 Build with `./gradlew build`; run the demo suite with `cd examples/demo-plugin && ./gradlew test`
 and the multi-project example with `cd examples/monorepo && ./gradlew test`.

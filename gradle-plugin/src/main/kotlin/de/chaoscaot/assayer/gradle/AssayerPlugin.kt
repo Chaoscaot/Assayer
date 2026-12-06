@@ -90,7 +90,9 @@ class AssayerPlugin : Plugin<Project> {
                 project.repositories.maven { it.setUrl("https://repo.papermc.io/repository/maven-public/") }
                 project.dependencies.add("testImplementation", "${build.group}:harness:${build.version}")
                 project.dependencies.add("testImplementation", "io.papermc.paper:paper-api:${apiVersion.get()}")
-                project.dependencies.add("testRuntimeOnly", "org.junit.platform:junit-platform-launcher:${BuildInfo.JUNIT_PLATFORM}")
+                // The oldest supported launcher. JUnit's BOM, from its Gradle module metadata, aligns it up to
+                // the Platform the build already has.
+                project.dependencies.add("testRuntimeOnly", "org.junit.platform:junit-platform-launcher:${build.junitPlatformMin}")
             }
         }
 
@@ -184,14 +186,16 @@ internal data class BuildInfo(
     val group: String,
     val paperVersion: String,
     val paperBuild: Int,
+    val junitPlatformMin: String,
 ) {
     companion object {
-        const val JUNIT_PLATFORM = "6.1.3"
-
         fun load(): BuildInfo {
             val p = Properties()
             AssayerPlugin::class.java.getResourceAsStream("/assayer-build.properties")!!.use { p.load(it) }
-            return BuildInfo(p.getProperty("version"), p.getProperty("group"), p.getProperty("paperVersion"), p.getProperty("paperBuild").toInt())
+            return BuildInfo(
+                p.getProperty("version"), p.getProperty("group"), p.getProperty("paperVersion"), p.getProperty("paperBuild").toInt(),
+                p.getProperty("junitPlatformMin"),
+            )
         }
     }
 }

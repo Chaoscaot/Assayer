@@ -9,6 +9,7 @@ dependencies {
     compileOnly(project(":shared"))
     implementation(kotlin("stdlib"))
 
+    // No JUnit dependency on purpose: these specs run on JUnit Platform 1.8.2, the oldest Assayer supports.
     testImplementation(project(":shared"))
     // Builds the shared plugin's jar and installs it on the test server.
     assayerPlugin(project(":shared"))

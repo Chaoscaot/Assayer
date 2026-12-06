@@ -3,7 +3,6 @@ package de.chaoscaot.assayer.internal.engine
 import org.junit.platform.engine.EngineExecutionListener
 import org.junit.platform.engine.TestDescriptor
 import org.junit.platform.engine.TestExecutionResult
-import org.junit.platform.engine.reporting.FileEntry
 import org.junit.platform.engine.reporting.ReportEntry
 import java.io.File
 import java.util.Properties
@@ -62,7 +61,6 @@ internal class SynchronizedListener(private val delegate: EngineExecutionListene
     @Synchronized override fun executionStarted(d: TestDescriptor) = delegate.executionStarted(d)
     @Synchronized override fun executionFinished(d: TestDescriptor, result: TestExecutionResult) = delegate.executionFinished(d, result)
     @Synchronized override fun reportingEntryPublished(d: TestDescriptor, entry: ReportEntry) = delegate.reportingEntryPublished(d, entry)
-    @Synchronized override fun fileEntryPublished(d: TestDescriptor, entry: FileEntry) = delegate.fileEntryPublished(d, entry)
 }
 
 /**
