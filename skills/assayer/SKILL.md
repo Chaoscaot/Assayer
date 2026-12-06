@@ -202,9 +202,11 @@ you can name why that was not possible.
   servers) or external databases are shared and can collide. A spec runs on one server, its tests
   in order; world changes persist between the tests and specs of one server. Never make one spec
   depend on another. To find which server ran a spec, search the `latest.log` files for its test
-  player names or messages. Keep Gradle's `maxParallelForks` at 1 and do not start two test runs
-  of one project at once; they share `build/assayer/server*`.
-- The world is reset every run, but the rest of `build/assayer/server` is not: plugin data
+  player names or messages. Gradle's `maxParallelForks` and a second test run started at the
+  same time work too: every server locks the first free `build/assayer/server*` directory, so
+  which directory a spec's server gets can change between runs.
+- The world is reset every run (with `freshWorld`, the default), but the rest of each
+  `build/assayer/server*` directory is not: plugin data
   folders (saved `config.yml`, databases), `ops.json` and ban lists survive. Put configs the tests
   rely on in `src/test/server` (same layout as the server directory, e.g.
   `plugins/<PluginName>/config.yml`); they are copied in every run. Otherwise, after changing a

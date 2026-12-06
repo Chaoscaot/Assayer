@@ -26,12 +26,13 @@ import java.util.Properties
 import java.util.concurrent.TimeUnit
 
 /**
- * One Paper server process. Server [index] 0 lives in the configured server directory, further
- * ones in `<serverDir>-2`, `<serverDir>-3` and so on. It runs specs from [SpecQueue] until none are left.
+ * One Paper server process in [serverDir], a [ServerSlot] it holds while it runs. It runs specs
+ * from [SpecQueue] until none are left. [index] numbers the servers of this test JVM.
  */
 internal class ServerSession(
     private val config: HarnessConfig,
     private val index: Int,
+    private val serverDir: File,
     private val launch: ServerLaunch,
     /** The harness plugin, built once by the engine for every server. */
     private val runtimeJar: Lazy<File>,
@@ -41,8 +42,7 @@ internal class ServerSession(
     @Volatile private var completed = false
     private val logTail = ArrayDeque<String>()
     @Volatile private var startedAt: Long = 0
-    private val serverDir = if (index == 0) config.serverDir else File(config.serverDir.parentFile, "${config.serverDir.name}-${index + 1}")
-    private val label = if (index == 0) "server" else "server-${index + 1}"
+    private val label = serverDir.name
     private val logFile = File(serverDir, "logs/assayer-server.log")
 
     /**

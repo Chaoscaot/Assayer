@@ -314,8 +314,8 @@ that would change what the harness manages are rejected: the world and plugin di
 (`--world-container`, `--level-name`, `--plugins`), the config files (`--config`, `--bukkit-settings`,
 `--spigot-settings`, `--paper-dir`), `--online-mode`, `--port` and `--host`.
 
-The server lives in `build/assayer/server`, further parallel servers in `server-2`, `server-3`
-and so on. Paper's patched jar and libraries are cached in `~/.gradle/caches/assayer`, so only the
+Each server takes the first free directory of `build/assayer/server`, `server-2`, `server-3` and
+so on (see [Parallel servers](#parallel-servers-and-startup-cache)). Paper's patched jar and libraries are cached in `~/.gradle/caches/assayer`, so only the
 first run downloads anything.
 
 ### Parallel servers and startup cache
@@ -329,6 +329,13 @@ end, so its tests still run in order. Specs on different servers share nothing, 
 - Fixed ports collide: RCON, Query and plugin web servers or Votifier can't be shared. Leave
   them off, give plugins a free port where they accept 0, or run tests that need them on one server.
 - External services such as a database or Redis are shared by all servers at once.
+
+Gradle's `maxParallelForks` works as well: every forked test JVM starts its own servers. While a
+server runs, it holds a lock on its directory (`build/assayer/server.lock` and so on), so the
+servers of other forks, and of a second test run started at the same time from the IDE or another
+terminal, take the next free directory instead of sharing one. A server whose test JVM is killed
+stops itself. Plugin data and `ops.json` carry over per directory, and which directory a server
+gets can change from run to run.
 
 The servers start Paper's jars directly instead of through Paperclip, so the JVM can map a class
 data sharing archive of the classes Paper loads. The first run records it when server 1 stops,
@@ -365,7 +372,7 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
   context cleans up what it created, but other world changes persist between the tests and specs
   of one server. `origin` gives every test its own spot 128 blocks apart to keep them out of each
   other's way. Don't rely on one spec seeing another's changes; with `parallelServers` above 1
-  they may run on different servers.
+  or Gradle's `maxParallelForks` they may run on different servers.
 - **No restarting Paper plugins.** Paper detaches a disabled Paper plugin's classloader, so it can
   never be enabled again in the same server. `restart()` only works for `plugin.yml` plugins.
 - **Libraries from a PluginLoader.** Libraries on your plugin's `runtimeClasspath` (Kotlin, for

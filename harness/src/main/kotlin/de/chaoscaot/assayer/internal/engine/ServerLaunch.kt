@@ -58,6 +58,7 @@ internal class ServerLaunch private constructor(
         // Paperclip's manifest grants this to the jar; started from the class path, the JVM needs the flag.
         paper?.nativeAccess?.let { add("--enable-native-access=$it") }
         add("-Dassayer.port=$port")
+        add("-Dassayer.enginePid=${ProcessHandle.current().pid()}")
         config.bundlerRepoDir?.let { add("-DbundlerRepoDir=${it.absolutePath}") }
         add("-Dpaper.disableStartupVersionCheck=true")
         // A world template from before 26.1 is migrated on every run; skip Paper's 30 s warning delay.

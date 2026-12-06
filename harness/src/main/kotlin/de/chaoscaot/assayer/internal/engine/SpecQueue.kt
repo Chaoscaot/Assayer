@@ -35,7 +35,10 @@ internal class SpecQueue(specs: List<SpecDescriptor>, private val timingsFile: F
             val p = Properties()
             (previous + measured).forEach { (k, v) -> p[k] = "%.3f".format(java.util.Locale.ROOT, v) }
             timingsFile.parentFile.mkdirs()
-            timingsFile.writer().use { p.store(it, "Spec durations of the last Assayer run, used to start slow specs first") }
+            // Parallel forks write this file too; replace it whole so nobody reads half of it.
+            val tmp = File(timingsFile.parentFile, "${timingsFile.name}.${ProcessHandle.current().pid()}.tmp")
+            tmp.writer().use { p.store(it, "Spec durations of the last Assayer run, used to start slow specs first") }
+            java.nio.file.Files.move(tmp.toPath(), timingsFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         }
     }
 

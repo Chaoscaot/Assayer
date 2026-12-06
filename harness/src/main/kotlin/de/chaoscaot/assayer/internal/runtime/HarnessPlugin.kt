@@ -16,6 +16,13 @@ class HarnessPlugin : JavaPlugin() {
     private var channel: RuntimeChannel? = null
 
     override fun onEnable() {
+        // A test JVM that was killed can't stop its server. Stop it here, so the server directory,
+        // which the next run may take as soon as the test JVM is gone, isn't still in use.
+        System.getProperty("assayer.enginePid")?.toLongOrNull()?.let { pid ->
+            val engine = ProcessHandle.of(pid)
+            if (engine.isEmpty) Runtime.getRuntime().halt(1)
+            engine.get().onExit().thenRun { Runtime.getRuntime().halt(1) }
+        }
         val runtime = HarnessRuntime(this)
         HarnessRuntime.install(runtime)
         val port = System.getProperty("assayer.port")?.toIntOrNull()
