@@ -309,9 +309,12 @@ internal suspend fun Player.awaitTeleportConfirmed() {
     if (awaitingPosition.get(nms.connection) == null) return
     client.sync(runtime.nms)
     var ticks = 0
-    while (awaitingPosition.get(nms.connection) != null) {
-        check(ticks++ < 100) { "$name never confirmed its teleport" }
-        de.chaoscaot.assayer.internal.runtime.awaitTicks(runtime.plugin, 1)
+    // At normal speed: the server resends the teleport every 20 ticks while it waits.
+    de.chaoscaot.assayer.internal.runtime.FastTicks.normal {
+        while (awaitingPosition.get(nms.connection) != null) {
+            check(ticks++ < 100) { "$name never confirmed its teleport" }
+            de.chaoscaot.assayer.internal.runtime.awaitTicks(runtime.plugin, 1)
+        }
     }
 }
 

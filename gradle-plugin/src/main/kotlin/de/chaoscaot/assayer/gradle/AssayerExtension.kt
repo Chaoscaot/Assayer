@@ -90,7 +90,8 @@ abstract class AssayerExtension {
     /**
      * While a test waits for ticks (`awaitTicks`, `nextTick`, `awaitCondition`, `eventually`), run
      * them back to back instead of 20 a second. Tick-based code sees the same ticks, but they pass
-     * in less wall-clock time, so code that compares ticks with the clock can tell. Defaults to false.
+     * in less wall-clock time: async work gets less time per tick, and code that compares ticks
+     * with the clock can tell. Defaults to false.
      */
     abstract val fastForwardTicks: Property<Boolean>
 

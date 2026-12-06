@@ -104,8 +104,11 @@ class TestContext internal constructor(
         }
     }
 
-    /** Like [player], but returns a [JoinResult] so tests can assert that a join is denied. */
-    suspend fun join(name: String = nextPlayerName(), configure: PlayerOptions.() -> Unit = {}): JoinResult {
+    /**
+     * Like [player], but returns a [JoinResult] so tests can assert that a join is denied. Runs at
+     * normal tick speed even inside a fast wait: the server times the loading client out in ticks.
+     */
+    suspend fun join(name: String = nextPlayerName(), configure: PlayerOptions.() -> Unit = {}): JoinResult = FastTicks.normal {
         val options = PlayerOptions().apply(configure)
         if (!options.keepPlayerData) deletePlayerData(FakeClient.offlineUuid(name))
         val client = FakeClient(name, FakeClient.information(options.locale))
@@ -146,13 +149,13 @@ class TestContext internal constructor(
     // ---- time ----
 
     /** Suspends while the server runs [ticks] ticks. */
-    suspend fun awaitTicks(ticks: Int) = FastTicks.during { de.chaoscaot.assayer.internal.runtime.awaitTicks(runtime.plugin, ticks.toLong()) }
+    suspend fun awaitTicks(ticks: Int) = FastTicks.fast { de.chaoscaot.assayer.internal.runtime.awaitTicks(runtime.plugin, ticks.toLong()) }
 
     suspend fun nextTick() = awaitTicks(1)
 
     /** Suspends until [condition] is true, checking once per tick. */
     suspend fun awaitCondition(timeout: Duration = 5.seconds, message: String = "condition", condition: () -> Boolean) {
-        FastTicks.during {
+        FastTicks.fast {
             withTimeoutOrNull(timeout) {
                 while (!condition()) nextTick()
             }
@@ -160,7 +163,7 @@ class TestContext internal constructor(
     }
 
     /** Retries [block] every tick until it stops throwing, then returns its result. */
-    suspend fun <T> eventually(timeout: Duration = 5.seconds, block: suspend () -> T): T = FastTicks.during {
+    suspend fun <T> eventually(timeout: Duration = 5.seconds, block: suspend () -> T): T = FastTicks.fast {
         val mark = TimeSource.Monotonic.markNow()
         var last: Throwable? = null
         while (mark.elapsedNow() < timeout) {
@@ -315,7 +318,8 @@ class TestContext internal constructor(
         val durations = mutableListOf<Double>()
         val listener = listen<ServerTickEndEvent>(EventPriority.MONITOR) { durations += it.tickDuration }
         during()
-        awaitCondition(timeout = (ticks * 200).milliseconds + 5.seconds, message = "$ticks ticks") { durations.size >= ticks }
+        // At normal speed, so the ticks measured are the ones the server runs in production.
+        FastTicks.normal { awaitCondition(timeout = (ticks * 200).milliseconds + 5.seconds, message = "$ticks ticks") { durations.size >= ticks } }
         HandlerList.unregisterAll(listener)
         val stats = TickStats(durations.average(), durations.max(), durations.size)
         report("ticks", stats.toString())

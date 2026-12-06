@@ -345,9 +345,16 @@ With `fastForwardTicks = true`, the server runs ticks back to back, up to 1000 a
 test waits in `awaitTicks`, `nextTick`, `awaitCondition` or `eventually`. Scheduled tasks, growth
 and other tick-based code see the same ticks as before, in less wall-clock time. The configured
 tick rate stays 20 and players get no tick-rate packet, but `Bukkit.getTPS()` measures the real
-spacing and reads higher. Code that compares ticks with the
-clock can tell: a 20-tick task no longer takes a second, and `System.currentTimeMillis()` moves
-less per tick. Timeouts stay in wall-clock time. Leave it off for such tests.
+spacing and reads higher. What doesn't speed up is everything that runs on the clock:
+
+- Async work (`runTaskAsynchronously`, futures, chunk loading, databases) gets far less time per
+  tick. After starting it, wait with `eventually` or `awaitCondition`, not a fixed `awaitTicks(n)`.
+- Code that compares ticks with `System.currentTimeMillis()` sees a tick take about 1 ms.
+- A failing `eventually` or `awaitCondition` runs up to 1000 ticks a second until its wall-clock
+  timeout, so time of day, weather and growth move on further before the next test.
+
+Assayer's own waits on the fake client and `measureTicks` run at normal speed. Leave the option
+off for tests that rely on any of the above.
 
 ### Plugins from other projects
 

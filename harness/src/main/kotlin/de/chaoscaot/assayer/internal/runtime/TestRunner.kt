@@ -87,6 +87,7 @@ internal class TestRunner(
         }
         for (c in chain.reversed()) failure = failure.merge(runHooks(ctx, c.afterEach, 30.seconds))
         failure = failure.merge(ctx.runCleanups())
+        FastTicks.reset()
         errors.active = false
         val serverErrors = errors.drain()
         if (failure == null && serverErrors.isNotEmpty() && !ctx.serverErrorsAllowed) {
