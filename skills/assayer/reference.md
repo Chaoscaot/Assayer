@@ -21,10 +21,14 @@ class ShopSpec : PaperSpec({
 
     withData(0, -1, -100) { amount -> }        // one test per row, named by toString()
     withData(rows, name = { "case $it" }) { row -> }
+
+    restartServer()                            // top level only: stop the server here and start it again
+    test("after the restart") { }              // runs on the new server; plugin data and world kept
 })
 ```
 
-Test names must be unique within their container.
+Test names must be unique within their container. `restartServer()` costs a server start; the
+spec's `beforeAll`/`afterAll` run again on each server, and values in the spec body don't carry over.
 
 ## TestContext (receiver of every test and hook)
 
@@ -34,7 +38,7 @@ Test names must be unique within their container.
 | `origin` | loaded ground location, unique per test |
 | `testPath` | display path, e.g. `ShopSpec > /shop > opens` |
 | `plugin<T>()`, `plugin("Name")` | live plugin instance |
-| `restart(plugin)` | disable and re-enable; `plugin.yml` plugins only |
+| `restart(plugin)` | always fails (Paper closes a disabled plugin's class loader); use `restartServer()` in the spec |
 | `player(name) { ... }` | join a fake client, wait until loaded, fail if denied |
 | `join(name) { ... }` | returns `JoinResult.Joined(player)` or `JoinResult.Denied(reason)` |
 | `players` | players this test created that are still online |

@@ -8,7 +8,7 @@ import java.io.DataOutputStream
  * Paths are `[specClassName, container..., testName]`.
  */
 internal object Wire {
-    const val VERSION = 2
+    const val VERSION = 3
 
     // runtime -> engine
     const val HELLO = 1
@@ -19,8 +19,20 @@ internal object Wire {
     const val REPORT = 6
     /** Asks for the next spec to run; the engine answers [SPEC] or [END]. */
     const val NEXT = 7
+    /**
+     * The server stops for `restartServer()`; the next server resumes the spec (class name) at
+     * the segment (int) that follows, with the test index and player count (ints) it reached so
+     * origins and generated names don't repeat, and the plugins enabled before (string list).
+     * Sent instead of [DONE].
+     */
+    const val RESTART = 8
 
     // engine -> runtime
+    /**
+     * A spec to run: class name, segment to start at (0 unless resumed after a restart), test
+     * index and player count to continue from and plugins that must be enabled (used when
+     * resumed), test paths.
+     */
     const val SPEC = 100
     const val END = 101
 

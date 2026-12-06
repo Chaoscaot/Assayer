@@ -57,12 +57,15 @@ internal class ServerLaunch private constructor(
         }
     }
 
+    /** Whether [exited] already handled the recording process. */
+    @Volatile private var recorded = false
+
     private class ExtractedPaper(val classpath: List<File>, val mainClass: String, val nativeAccess: String?)
     private class Recording(val tmp: File, val target: File, val failed: File)
 
     /** The JVM writes the archive as it exits, so server 1 gets longer to stop while recording. */
-    fun shutdownTimeoutSeconds(index: Int): Long =
-        config.shutdownTimeoutSeconds + if (recording != null && index == 0) RECORDING_SECONDS else 0
+    fun shutdownTimeoutSeconds(index: Int, recording: Boolean = true): Long =
+        config.shutdownTimeoutSeconds + if (recording && this.recording != null && index == 0) RECORDING_SECONDS else 0
 
     /** The server JVM's feature version, from its `release` file; 0 if unknown. */
     private val javaFeatureVersion: Int by lazy {
@@ -70,7 +73,8 @@ internal class ServerLaunch private constructor(
         Regex("JAVA_VERSION=\"(\\d+)").find(release)?.groupValues?.get(1)?.toInt() ?: 0
     }
 
-    fun command(index: Int, port: Int, serverDir: File): List<String> = buildList {
+    /** [record] is false for a server started again by `restartServer()`; its first process already recorded. */
+    fun command(index: Int, port: Int, serverDir: File, record: Boolean = true): List<String> = buildList {
         add(config.java.absolutePath)
         // First, so it stays within the part of the command line ProcessHandle reports (see ServerSlot).
         add("-D${ServerSlot.DIR_PROPERTY}=${serverDir.absolutePath}")
@@ -84,7 +88,7 @@ internal class ServerLaunch private constructor(
         }
         addAll(config.jvmArgs)
         if (archive != null) add("-XX:SharedArchiveFile=${archive.absolutePath}")
-        if (recording != null && index == 0) add("-XX:ArchiveClassesAtExit=${recording.tmp.absolutePath}")
+        if (recording != null && index == 0 && record) add("-XX:ArchiveClassesAtExit=${recording.tmp.absolutePath}")
         // Paperclip's manifest grants this to the jar; started from the class path, the JVM needs the flag.
         paper?.nativeAccess?.let { add("--enable-native-access=$it") }
         add("-Dassayer.port=$port")
@@ -119,7 +123,9 @@ internal class ServerLaunch private constructor(
      * run that crashed says nothing about recording and leaves no marker.
      */
     fun exited(index: Int, exitCode: Int, completed: Boolean) {
-        val r = recording?.takeIf { index == 0 } ?: return
+        val r = recording?.takeIf { index == 0 && !recorded } ?: return
+        // Only the first process of server 1 records; after a restartServer() the later ones don't.
+        recorded = true
         if (exitCode != 0 || r.tmp.length() == 0L) {
             r.tmp.delete()
             if (completed) runCatching { r.failed.createNewFile() }

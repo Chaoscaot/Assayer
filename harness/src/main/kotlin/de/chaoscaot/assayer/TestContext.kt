@@ -76,21 +76,14 @@ class TestContext internal constructor(
     fun plugin(name: String): Plugin = server.pluginManager.getPlugin(name) ?: fail("Plugin '$name' is not loaded")
 
     /**
-     * Disables and re-enables [plugin], running its full shutdown/startup logic.
-     *
-     * Only for Bukkit-style (`plugin.yml`) plugins. Paper detaches a disabled Paper plugin's
-     * classloader, so a Paper plugin can never be enabled again in the same server; test its
-     * `onDisable` logic through the code it calls instead.
+     * Always fails: Paper closes a plugin's class loader when it disables it, for `paper-plugin.yml`
+     * and `plugin.yml` plugins alike. Neither the plugin nor the tests, which load classes through
+     * it, can load another class afterwards, so the plugin can't be enabled again in the same
+     * server. Call `restartServer()` between two tests in the spec instead.
      */
-    suspend fun restart(plugin: Plugin) {
-        check(plugin.javaClass.classLoader.javaClass.simpleName != "PaperPluginClassLoader") {
-            "${plugin.name} is a Paper plugin; Paper cannot re-enable Paper plugins after disabling them"
-        }
-        server.pluginManager.disablePlugin(plugin)
-        nextTick()
-        server.pluginManager.enablePlugin(plugin)
-        plugin.isEnabled.shouldBeTrue("${plugin.name} failed to re-enable")
-    }
+    @Deprecated(RESTART_MESSAGE, level = DeprecationLevel.ERROR)
+    @Suppress("RedundantSuspendModifier")
+    suspend fun restart(plugin: Plugin): Unit = fail("restart(${plugin.name}): $RESTART_MESSAGE")
 
     // ---- players ----
 
@@ -381,7 +374,8 @@ class TestContext internal constructor(
     private fun nextPlayerName(): String = "Tester${playerCounter.incrementAndGet()}"
 
     companion object {
-        private val playerCounter = AtomicInteger()
+        /** Numbers generated player names; carried over a `restartServer()` so names don't repeat. */
+        internal val playerCounter = AtomicInteger()
     }
 }
 
@@ -426,3 +420,6 @@ data class BenchmarkResult(
 data class TickStats(val meanMspt: Double, val maxMspt: Double, val ticks: Int) {
     override fun toString() = "ticks=$ticks mean=%.2fms max=%.2fms".format(meanMspt, maxMspt)
 }
+
+private const val RESTART_MESSAGE = "Paper closes a plugin's class loader when it disables it, so a plugin can't be " +
+    "enabled again in the same server. Call restartServer() between two tests in the spec instead."

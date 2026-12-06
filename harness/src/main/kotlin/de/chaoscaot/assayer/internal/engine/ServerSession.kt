@@ -39,6 +39,10 @@ internal class ServerSession(
     private val runtimeJar: Lazy<File>,
 ) : AutoCloseable {
     private var process: Process? = null
+    /** Whether [awaitExit] had to kill the current process. */
+    private var killed = false
+    /** Whether the current process was started again by `restartServer()`; it doesn't record the startup cache. */
+    private var restarted = false
     private var output: Thread? = null
     /** Whether the server reported that every spec it took has run. */
     @Volatile private var completed = false
@@ -47,27 +51,83 @@ internal class ServerSession(
     private val label = serverDir.name
     private val logFile = File(serverDir, "logs/assayer-server.log")
 
+    // What the engine knows about the specs this server took. Kept across restarts of the process.
+    private val assigned = mutableListOf<SpecDescriptor>()
+    private val byPath = HashMap<List<String>, TestDescriptor>()
+    private val started = ArrayDeque<TestDescriptor>()
+    private val reported = HashSet<TestDescriptor>()
+    private val specStartedAt = HashMap<SpecDescriptor, Long>()
+    /** Where the next process resumes after `restartServer()`. */
+    private var resume: Resume? = null
+
+    private class Resume(val spec: SpecDescriptor, val segment: Int, val testIndex: Int, val playerCount: Int, val enabledPlugins: List<String>)
+
     /**
      * Runs specs until the queue is empty. Throws if the server failed; specs it had taken are
      * already reported as failed then, and the caller fails the ones nobody took with the same error.
      */
     fun run(queue: SpecQueue, listener: EngineExecutionListener) {
         prepareServerDirectory()
-        val crash = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { serverSocket ->
-            val socket = launch.starting {
-                try {
-                    startServer(serverSocket.localPort)
-                    awaitConnection(serverSocket)
-                } catch (t: Throwable) {
-                    stopProcess()
-                    throw t
+        var restarts = 0
+        try {
+            while (true) {
+                val crash = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { serverSocket ->
+                    val socket = launch.starting {
+                        try {
+                            startServer(serverSocket.localPort, restarted = restarts > 0)
+                            awaitConnection(serverSocket)
+                        } catch (t: Throwable) {
+                            stopProcess()
+                            throw t
+                        }
+                    }
+                    socket.soTimeout = TimeUnit.MINUTES.toMillis(10).toInt()
+                    socket.use { exchange(it, queue, listener) }
                 }
+                awaitExit()
+                if (crash != null) throw crash
+                if (resume == null) return
+                restarts++
+                prepareRestart()
             }
-            socket.soTimeout = TimeUnit.MINUTES.toMillis(10).toInt()
-            socket.use { exchange(it, queue, listener) }
+        } catch (t: Throwable) {
+            // After a restart, the spec that asked for it is still open.
+            failOpen(listener, t)
+            throw t
         }
-        awaitExit()
-        if (crash != null) throw crash
+    }
+
+    /**
+     * Readies the directory for the next process after `restartServer()`. It keeps the world,
+     * plugin data and config files as the stopped server left them, so only the port changes.
+     */
+    private fun prepareRestart() {
+        // A server that had to be killed, or crashed, may not have saved what the next tests read.
+        val p = process!!
+        if (killed) {
+            throw ServerCrashedException(
+                "The server did not stop within ${launch.shutdownTimeoutSeconds(index, recording = !restarted)}s for restartServer() and was killed",
+                tail(),
+            )
+        }
+        if (p.exitValue() != 0) throw ServerCrashedException("The server exited with code ${p.exitValue()} when stopping for restartServer()", tail())
+        launch.exited(index, p.exitValue(), completed = true)
+        // The process has exited, so its output ends; the next process appends to the same log.
+        output?.join(30_000)
+        if (output?.isAlive == true) throw ServerCrashedException("The server's output did not end after it stopped for restartServer()", tail())
+        logFile.appendText("---- restartServer(): starting the server again ----\n")
+        startedAt = 0
+        // Connections of the stopped server can still hold its port (see freePort). A port the
+        // build script set stays.
+        val fixedPort = config.serverProperties["server-port"]?.toIntOrNull()
+        if (fixedPort == null) {
+            val file = File(serverDir, "server.properties")
+            val properties = loadProperties(file)
+            properties["server-port"] = freePort().toString()
+            file.outputStream().use { properties.store(it, "Generated by Assayer") }
+        } else {
+            awaitPortFree(fixedPort)
+        }
     }
 
     // ---- server directory ----
@@ -252,19 +312,21 @@ internal class ServerSession(
 
     // ---- process ----
 
-    private fun startServer(port: Int) {
+    private fun startServer(port: Int, restarted: Boolean) {
         logFile.parentFile.mkdirs()
-        val p = ProcessBuilder(launch.command(index, port, serverDir))
+        killed = false
+        this.restarted = restarted
+        val p = ProcessBuilder(launch.command(index, port, serverDir, record = !restarted))
             .directory(serverDir)
             .redirectErrorStream(true)
             .start()
         process = p
         ServerSlot.recordServer(serverDir, p)
-        output = Thread({ pumpOutput(p) }, "assayer-$label-output").apply { isDaemon = true }.also { it.start() }
+        output = Thread({ pumpOutput(p, restarted) }, "assayer-$label-output").apply { isDaemon = true }.also { it.start() }
     }
 
-    private fun pumpOutput(p: Process) {
-        logFile.bufferedWriter().use { log ->
+    private fun pumpOutput(p: Process, append: Boolean) {
+        java.io.FileOutputStream(logFile, append).bufferedWriter().use { log ->
             p.inputStream.bufferedReader().forEachLine { line ->
                 log.appendLine(line)
                 log.flush()
@@ -297,9 +359,10 @@ internal class ServerSession(
 
     private fun awaitExit() {
         val p = process ?: return
-        if (!p.waitFor(launch.shutdownTimeoutSeconds(index), TimeUnit.SECONDS)) {
+        if (!p.waitFor(launch.shutdownTimeoutSeconds(index, recording = !restarted), TimeUnit.SECONDS)) {
+            killed = true
             p.destroy()
-            if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly()
+            if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly().waitFor(10, TimeUnit.SECONDS)
         }
     }
 
@@ -331,29 +394,31 @@ internal class ServerSession(
         val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
         val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
 
-        check(input.readInt() == Wire.HELLO) { "Unexpected handshake from server" }
-        val version = input.readInt()
-        check(version == Wire.VERSION) { "Harness version mismatch (engine ${Wire.VERSION}, server $version)" }
-
-        val assigned = mutableListOf<SpecDescriptor>()
-        val byPath = HashMap<List<String>, TestDescriptor>()
-        val started = ArrayDeque<TestDescriptor>()
-        val reported = HashSet<TestDescriptor>()
-        val specStartedAt = HashMap<SpecDescriptor, Long>()
-
         try {
+            // Inside the try: after a restart, a server that dies here leaves its spec open.
+            check(input.readInt() == Wire.HELLO) { "Unexpected handshake from server" }
+            val version = input.readInt()
+            check(version == Wire.VERSION) { "Harness version mismatch (engine ${Wire.VERSION}, server $version)" }
             while (true) {
                 when (val type = input.readInt()) {
                     Wire.NEXT -> {
-                        val spec = queue.next()
+                        val resumed = resume
+                        resume = null
+                        val spec = resumed?.spec ?: queue.next()
                         if (spec == null) {
                             output.writeInt(Wire.END)
                         } else {
-                            assigned += spec
-                            byPath[spec.wirePath] = spec
-                            spec.descendants.forEach { byPath[it.wirePath] = it }
+                            if (resumed == null) {
+                                assigned += spec
+                                byPath[spec.wirePath] = spec
+                                spec.descendants.forEach { byPath[it.wirePath] = it }
+                            }
                             output.writeInt(Wire.SPEC)
                             output.writeUTF(spec.wirePath.single())
+                            output.writeInt(resumed?.segment ?: 0)
+                            output.writeInt(resumed?.testIndex ?: 0)
+                            output.writeInt(resumed?.playerCount ?: 0)
+                            output.writePath(resumed?.enabledPlugins.orEmpty())
                             val tests = spec.descendants.filter { it.isTest }
                             output.writeInt(tests.size)
                             tests.forEach { output.writePath(it.wirePath.drop(1)) }
@@ -361,6 +426,10 @@ internal class ServerSession(
                         output.flush()
                     }
                     Wire.STARTED -> byPath[input.readPath()]?.let {
+                        // A spec that registers its restartServer() calls differently on the restarted server can run a test again.
+                        check(it !in reported) {
+                            "${it.displayName} ran twice; register tests and restartServer() calls the same way on every server"
+                        }
                         listener.executionStarted(it)
                         started.push(it)
                         reported += it
@@ -398,6 +467,16 @@ internal class ServerSession(
                         val value = input.readLongString()
                         if (d != null) listener.reportingEntryPublished(d, ReportEntry.from(key, value))
                     }
+                    Wire.RESTART -> {
+                        val spec = byPath[listOf(input.readUTF())] as? SpecDescriptor
+                        val segment = input.readInt()
+                        val testIndex = input.readInt()
+                        val playerCount = input.readInt()
+                        val enabledPlugins = input.readPath()
+                        check(spec != null && spec in started) { "The server asked to restart for a spec it is not running" }
+                        resume = Resume(spec, segment, testIndex, playerCount, enabledPlugins)
+                        return null
+                    }
                     Wire.DONE -> {
                         // The runtime also says DONE after its runner failed; then something is still open.
                         if (started.isEmpty() && assigned.all { it in reported }) {
@@ -415,12 +494,18 @@ internal class ServerSession(
                 is SocketTimeoutException -> ServerCrashedException("The server stopped responding (main thread blocked?)", tail())
                 else -> e
             }
-            while (started.isNotEmpty()) listener.executionFinished(started.pop(), TestExecutionResult.failed(crash))
-            assigned.filter { it !in reported }.forEach {
-                listener.executionStarted(it)
-                listener.executionFinished(it, TestExecutionResult.failed(crash))
-            }
+            failOpen(listener, crash)
             return crash
+        }
+    }
+
+    /** Fails what this server started and didn't finish, and the specs it took but never started. */
+    private fun failOpen(listener: EngineExecutionListener, crash: Throwable) {
+        while (started.isNotEmpty()) listener.executionFinished(started.pop(), TestExecutionResult.failed(crash))
+        assigned.filter { it !in reported }.forEach {
+            listener.executionStarted(it)
+            listener.executionFinished(it, TestExecutionResult.failed(crash))
+            reported += it
         }
     }
 
@@ -446,6 +531,22 @@ internal class ServerSession(
      * Without SO_REUSEADDR, so the port isn't one a closed connection still holds in TIME_WAIT: Paper
      * binds without it and would fail. Harness clients before 26.3 connect over TCP and leave those.
      */
+    /** Waits until Paper can bind [port] again, i.e. connections of the stopped server left TIME_WAIT. */
+    private fun awaitPortFree(port: Int) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(90)
+        while (true) {
+            val free = runCatching {
+                ServerSocket().use {
+                    it.reuseAddress = false
+                    it.bind(InetSocketAddress(port))
+                }
+            }.isSuccess
+            if (free) return
+            if (System.nanoTime() > deadline) throw ServerCrashedException("server-port $port was still in use 90s after the server stopped for restartServer()", tail())
+            Thread.sleep(1_000)
+        }
+    }
+
     private fun freePort(): Int = ServerSocket().use {
         it.reuseAddress = false
         it.bind(InetSocketAddress(0))
