@@ -210,8 +210,10 @@ internal class FakeClient(val name: String, private val information: ClientInfor
         val clientAddress = connection.channel.localAddress()
         val connections = MinecraftServer.getServer().connection.connections
         while (System.nanoTime() < deadline) {
+            // Match on the address field, not the channel: channelActive sets the channel first and
+            // the address right after, and a patch in between would be overwritten.
             val serverSide = synchronized(connections) {
-                connections.firstOrNull { it.channel?.remoteAddress() == clientAddress }
+                connections.firstOrNull { it.address == clientAddress }
             }
             if (serverSide != null) {
                 serverSide.address = InetSocketAddress("127.0.0.1", 40000 + (clientIds.incrementAndGet() % 20000))
