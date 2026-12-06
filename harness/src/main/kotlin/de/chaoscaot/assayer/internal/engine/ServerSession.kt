@@ -38,6 +38,7 @@ internal class ServerSession(
     private val runtimeJar: Lazy<File>,
 ) : AutoCloseable {
     private var process: Process? = null
+    private var output: Thread? = null
     /** Whether the server reported that every spec it took has run. */
     @Volatile private var completed = false
     private val logTail = ArrayDeque<String>()
@@ -257,7 +258,7 @@ internal class ServerSession(
             .start()
         process = p
         ServerSlot.recordServer(serverDir, p)
-        Thread({ pumpOutput(p) }, "assayer-$label-output").apply { isDaemon = true }.start()
+        output = Thread({ pumpOutput(p) }, "assayer-$label-output").apply { isDaemon = true }.also { it.start() }
     }
 
     private fun pumpOutput(p: Process) {
@@ -307,6 +308,8 @@ internal class ServerSession(
             if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly()
         }
         p.waitFor(10, TimeUnit.SECONDS)
+        // The log writer finishes the last lines before the slot, and its log file, can go to another run.
+        output?.join(5_000)
     }
 
     override fun close() {

@@ -21,7 +21,14 @@ class HarnessPlugin : JavaPlugin() {
         System.getProperty("assayer.enginePid")?.toLongOrNull()?.let { pid ->
             val engine = ProcessHandle.of(pid)
             if (engine.isEmpty) Runtime.getRuntime().halt(1)
-            engine.get().onExit().thenRun { Runtime.getRuntime().halt(1) }
+            engine.get().onExit().thenRun {
+                // Shut down normally, so the world and plugin data are saved; halt if that hangs.
+                Thread({
+                    Thread.sleep(ORPHAN_SHUTDOWN_MILLIS)
+                    Runtime.getRuntime().halt(1)
+                }, "assayer-orphan-halt").apply { isDaemon = true }.start()
+                server.shutdown()
+            }
         }
     }
 
@@ -53,6 +60,10 @@ class HarnessPlugin : JavaPlugin() {
                 }
             }
         })
+    }
+
+    private companion object {
+        const val ORPHAN_SHUTDOWN_MILLIS = 60_000L
     }
 
     override fun onDisable() {
