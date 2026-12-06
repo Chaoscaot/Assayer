@@ -67,7 +67,7 @@ class HarnessPlugin : JavaPlugin() {
     }
 
     private companion object {
-        /** A normal shutdown takes a few seconds; one that takes longer is stuck, e.g. on a blocked main thread. */
-        const val ORPHAN_SHUTDOWN_MILLIS = 20_000L
+        /** Room for a slow save; a shutdown that takes longer is stuck, e.g. on a blocked main thread. */
+        const val ORPHAN_SHUTDOWN_MILLIS = 60_000L
     }
 }

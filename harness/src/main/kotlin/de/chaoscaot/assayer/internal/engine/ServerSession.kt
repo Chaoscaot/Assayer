@@ -315,6 +315,7 @@ internal class ServerSession(
     override fun close() {
         val p = process ?: return
         stopProcess()
+        if (!p.isAlive) ServerSlot.forgetServer(serverDir)
         launch.exited(index, if (p.isAlive) -1 else p.exitValue(), completed)
     }
 

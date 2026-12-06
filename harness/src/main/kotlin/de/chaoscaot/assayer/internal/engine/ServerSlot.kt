@@ -35,10 +35,11 @@ internal class ServerSlot private constructor(val dir: File, private val lock: F
         private val held = HashSet<File>()
 
         fun acquire(base: File): ServerSlot {
-            val parent = base.absoluteFile.parentFile.apply { mkdirs() }
+            // Canonical, so a build directory reached through a symlink names the same directories.
+            val parent = base.absoluteFile.parentFile.apply { mkdirs() }.canonicalFile
             synchronized(held) {
                 for (n in 1..MAX_SLOTS) {
-                    val dir = if (n == 1) base.absoluteFile else File(parent, "${base.name}-$n")
+                    val dir = File(parent, if (n == 1) base.name else "${base.name}-$n")
                     if (dir in held) continue
                     val channel = FileChannel.open(File(parent, "${dir.name}.lock").toPath(), CREATE, WRITE)
                     val lock = try {
@@ -67,6 +68,11 @@ internal class ServerSlot private constructor(val dir: File, private val lock: F
         /** Records the server process running in [dir], for [serverRunning]. */
         fun recordServer(dir: File, process: Process) {
             File(dir.parentFile, "${dir.name}.pid").writeText(process.pid().toString())
+        }
+
+        /** Forgets the server of [dir] once it has exited, so a process that gets its id later can't hold the directory. */
+        fun forgetServer(dir: File) {
+            File(dir.parentFile, "${dir.name}.pid").delete()
         }
 
         /**

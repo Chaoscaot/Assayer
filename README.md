@@ -336,8 +336,9 @@ servers of other forks, and of a second test run started at the same time from t
 terminal, take the next free directory instead of sharing one. A server whose test JVM is killed
 stops itself, and its directory stays taken until it has. Plugin data, `ops.json` and, with
 `freshWorld = false`, the world carry over per directory, and which directory a server gets can
-change from run to run. On a file system
-without file locks (some network mounts), only the servers of one test JVM are kept apart.
+change from run to run. On a file system without file locks (some network mounts), only the
+servers of one test JVM are kept apart. Don't run `clean` while another test run is going: it
+deletes the directories and locks that run is using.
 
 The servers start Paper's jars directly instead of through Paperclip, so the JVM can map a class
 data sharing archive of the classes Paper loads. The first run records it when the first server
