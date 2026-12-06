@@ -176,7 +176,7 @@ When a test fails, read the evidence instead of guessing:
 | What | Where |
 |------|-------|
 | Assertion message, expected/actual, stack trace | `build/test-results/<task>/TEST-<fully.qualified.Spec>.xml` |
-| Server console of the last run | `build/assayer/server/logs/latest.log` (parallel servers: also `server-2/`, `server-3/`, ...) |
+| Server console of the last run | `build/assayer/server/logs/latest.log` (parallel servers, forks or concurrent runs: also `server-2/`, `server-3/`, ...; take the newest) |
 | Raw server process output, including early startup | `build/assayer/server/logs/assayer-server.log` (same for the other server directories) |
 
 Common failure messages:

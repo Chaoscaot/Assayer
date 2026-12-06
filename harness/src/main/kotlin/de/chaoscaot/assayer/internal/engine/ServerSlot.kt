@@ -51,7 +51,7 @@ internal class ServerSlot private constructor(val dir: File, private val lock: F
                         held += dir
                         return ServerSlot(dir, null)
                     } ?: continue
-                    if (serverRunning(dir)) {
+                    if (runCatching { serverRunning(dir) }.getOrDefault(false)) {
                         lock.channel().close()
                         continue
                     }

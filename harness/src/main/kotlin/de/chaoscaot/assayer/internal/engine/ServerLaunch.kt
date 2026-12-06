@@ -45,7 +45,11 @@ internal class ServerLaunch private constructor(
         if (paper != null || repo == null) return start()
         repo.mkdirs()
         FileChannel.open(File(repo, ".assayer.lock").toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
-            channel.lock()
+            // A file system without locks: start anyway, as a single test JVM always could.
+            try {
+                channel.lock()
+            } catch (_: java.io.IOException) {
+            }
             return start()
         }
     }

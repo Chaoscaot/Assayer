@@ -301,7 +301,7 @@ src/test/world/
 
 Since Minecraft 26.1, `world.worldFolder` is `dimensions/minecraft/overworld` inside the world, so
 plugin data stored "in the world folder" belongs there. The easiest way to make a template is to
-let a test server write the world and copy `build/assayer/server/<worldName>` (without `players/`
+let a test server write the world and copy `<worldName>` out of a `build/assayer/server*` directory (without `players/`
 and `session.lock`). Going by Paper 26.3's migration code (not
 tested with a real older world), Paper migrates a world with `region/` next to `level.dat` every
 time the template is copied in. It moves Minecraft's own files and leaves everything else in the
@@ -340,7 +340,8 @@ without file locks (some network mounts), only the servers of one test JVM are k
 
 The servers start Paper's jars directly instead of through Paperclip, so the JVM can map a class
 data sharing archive of the classes Paper loads. The first run records it when server 1 stops,
-which adds about 15 seconds once per JDK, Paper build and `jvmArgs`. The archives live in
+which adds about 15 seconds once per JDK, Paper build and `jvmArgs` (once per fork with
+`maxParallelForks`). The archives live in
 `~/.gradle/caches/assayer/bundler/<version>/cds` (the newest three are kept). Any class data
 sharing flag in `jvmArgs`, such as `-Xshare:off`, turns this off. Runs on CI (the `CI` environment
 variable is set) and runs with a Java agent or debugger use an existing archive but never record
