@@ -6,15 +6,28 @@ plugins {
 group = "de.chaoscaot.demo"
 version = "1.0.0"
 
+// `./gradlew test -PpaperVersion=1.21` runs the suite on another supported Paper version.
+val testedVersion = providers.gradleProperty("paperVersion")
+// Paper 1.21.x runs on Java 21 and reads worlds in the pre-26.1 layout.
+val before26 = testedVersion.map { it.startsWith("1.") }.getOrElse(false)
+
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:26.3.build.273-stable")
+    // The plugin compiles against the paper-api of the version it is tested on.
+    compileOnly(assayer.paperApi)
     implementation(kotlin("stdlib"))
 
     // Plain JVM unit tests (no server) run on JUnit Jupiter next to the in-server specs.
     testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
 }
 
-kotlin { jvmToolchain(25) }
+kotlin { jvmToolchain(if (before26) 21 else 25) }
+
+// The plugin declares the API version it is tested on.
+tasks.processResources {
+    val apiVersion = testedVersion.getOrElse("26.3")
+    inputs.property("apiVersion", apiVersion)
+    filesMatching("paper-plugin.yml") { expand("apiVersion" to apiVersion) }
+}
 
 // Bundle the Kotlin runtime into the plugin jar.
 tasks.jar {
@@ -25,6 +38,11 @@ tasks.jar {
 
 assayer {
     acceptEula = true // https://aka.ms/MinecraftEULA
+    testedVersion.orNull?.let { paperVersion = it }
+    // src/test/world was saved by 26.1.1, so every 26.x server can read it. The same map saved by
+    // 1.21 is for servers that can't read the 26.1 world layout. Paper 1.21.x
+    // keeps an existing world's difficulty, so its level.dat stores the `hard` set below.
+    if (before26) worldTemplate = layout.projectDirectory.dir("src/test/world-1.21")
     showServerOutput = providers.gradleProperty("serverOutput").map { it.toBoolean() }.orElse(false)
     // Server files come from src/test/server and the main world from src/test/world (the defaults).
     serverArgs = listOf("--max-players=150")
@@ -33,6 +51,11 @@ assayer {
     worldName = "42"
     parallelServers = 2 // the specs run on two servers at once
     fastForwardTicks = true // awaitTicks and eventually don't wait 50 ms per tick
+}
+
+// -PexcludeTags=performance skips tagged specs, e.g. timing budgets on shared CI machines.
+providers.gradleProperty("excludeTags").orNull?.let { tags ->
+    tasks.test { useJUnitPlatform { excludeTags(*tags.split(',').toTypedArray()) } }
 }
 
 // Run subsets by tag: ./gradlew unitTest / e2eTest

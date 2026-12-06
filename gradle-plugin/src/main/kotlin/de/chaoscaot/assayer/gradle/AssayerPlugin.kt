@@ -1,5 +1,6 @@
 package de.chaoscaot.assayer.gradle
 
+import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
@@ -17,7 +18,11 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.process.CommandLineArgumentProvider
+import org.yaml.snakeyaml.Yaml
+import java.io.DataInputStream
+import java.io.File
 import java.util.Properties
+import java.util.zip.ZipFile
 
 class AssayerPlugin : Plugin<Project> {
     override fun apply(project: Project) {
@@ -27,7 +32,10 @@ class AssayerPlugin : Plugin<Project> {
         val toolchains = project.extensions.getByType(JavaToolchainService::class.java)
 
         ext.paperVersion.convention(build.paperVersion)
-        ext.paperBuild.convention(build.paperBuild)
+        // An unsupported paperVersion fails with the supported list wherever it is first read.
+        val release = ext.paperVersion.map { build.releases[it] ?: throw unsupportedVersion(it, build) }
+        val version = release.map { it.version }
+        ext.paperBuild.convention(release.map { it.build })
         ext.acceptEula.convention(false)
         ext.jvmArgs.convention(listOf("-Xms1G", "-Xmx2G"))
         ext.serverArgs.convention(emptyList())
@@ -39,7 +47,9 @@ class AssayerPlugin : Plugin<Project> {
                 project.provider { dir.takeIf { it.asFile.isDirectory } }
             },
         )
-        ext.javaLauncher.convention(toolchains.launcherFor { it.languageVersion.set(JavaLanguageVersion.of(25)) })
+        ext.javaLauncher.convention(
+            release.flatMap { r -> toolchains.launcherFor { it.languageVersion.set(JavaLanguageVersion.of(r.java)) } },
+        )
         ext.startupTimeoutSeconds.convention(300L)
         ext.shutdownTimeoutSeconds.convention(60L)
         ext.freshWorld.convention(true)
@@ -52,13 +62,14 @@ class AssayerPlugin : Plugin<Project> {
             ext.pluginJar.convention(project.tasks.named("shadowJar", AbstractArchiveTask::class.java).flatMap { it.archiveFile })
         }
 
-        val apiVersion = ext.paperVersion.zip(ext.paperBuild) { v, b -> "$v.build.$b-stable" }
+        ext.paperApi.set(release.zip(ext.paperBuild) { r, b -> "io.papermc.paper:paper-api:${r.api(b)}" })
+        ext.paperApi.disallowChanges()
 
         // paper-api and everything it pulls in already exists inside the server.
         val serverProvided: Configuration = project.configurations.create("assayerServerProvided") { c ->
             c.isCanBeConsumed = false
             c.isCanBeResolved = true
-            c.defaultDependencies { deps -> deps.add(project.dependencies.create("io.papermc.paper:paper-api:${apiVersion.get()}")) }
+            c.defaultDependencies { deps -> deps.add(project.dependencies.create(ext.paperApi.get())) }
         }
 
         // Plugins built by other projects of the same build: dependencies { assayerPlugin(project(":shared")) }
@@ -88,8 +99,10 @@ class AssayerPlugin : Plugin<Project> {
         project.afterEvaluate {
             if (ext.configureDependencies.get()) {
                 project.repositories.maven { it.setUrl("https://repo.papermc.io/repository/maven-public/") }
-                project.dependencies.add("testImplementation", "${build.group}:harness:${build.version}")
-                project.dependencies.add("testImplementation", "io.papermc.paper:paper-api:${apiVersion.get()}")
+                // Resolved lazily, so an unsupported paperVersion fails the first task that needs the
+                // test classpath with that message, not the configuration of every task.
+                project.dependencies.addProvider("testImplementation", release.map { "${build.group}:${it.artifact}:${build.version}" })
+                project.dependencies.addProvider("testImplementation", ext.paperApi)
                 // The oldest supported launcher. JUnit's BOM, from its Gradle module metadata, aligns it up to
                 // the Platform the build already has.
                 project.dependencies.add("testRuntimeOnly", "org.junit.platform:junit-platform-launcher:${build.junitPlatformMin}")
@@ -99,13 +112,13 @@ class AssayerPlugin : Plugin<Project> {
         val download = project.tasks.register("assayerDownloadPaper", DownloadPaper::class.java) { t ->
             t.group = "verification"
             t.description = "Downloads the Paper server used for tests"
-            t.paperVersion.set(ext.paperVersion)
+            t.paperVersion.set(version)
             t.paperBuild.set(ext.paperBuild)
             val gradleUserHome = project.gradle.gradleUserHomeDir
             t.cacheFile.set(
-                project.layout.file(ext.paperVersion.zip(ext.paperBuild) { v, b -> gradleUserHome.resolve("caches/assayer/paper/paper-$v-$b.jar") }),
+                project.layout.file(version.zip(ext.paperBuild) { v, b -> gradleUserHome.resolve("caches/assayer/paper/paper-$v-$b.jar") }),
             )
-            t.outputFile.set(project.layout.buildDirectory.file(ext.paperVersion.zip(ext.paperBuild) { v, b -> "assayer/paper-$v-$b.jar" }))
+            t.outputFile.set(project.layout.buildDirectory.file(version.zip(ext.paperBuild) { v, b -> "assayer/paper-$v-$b.jar" }))
         }
 
         val sourceSets = project.extensions.getByType(SourceSetContainer::class.java)
@@ -127,6 +140,7 @@ class AssayerPlugin : Plugin<Project> {
             t.description = "Writes the settings the Assayer engine uses to start the test server"
             t.java.set(ext.javaLauncher.map { it.executablePath.asFile.absolutePath })
             t.paperJar.set(download.flatMap { it.outputFile })
+            t.paperVersion.set(ext.paperVersion)
             t.serverDir.set(serverDir.map { it.asFile.absolutePath })
             t.bundlerRepoDir.set(
                 ext.paperVersion.map { project.gradle.gradleUserHomeDir.resolve("caches/assayer/bundler/$it").absolutePath },
@@ -155,9 +169,24 @@ class AssayerPlugin : Plugin<Project> {
             t.outputFile.set(project.layout.buildDirectory.file("assayer/config.properties"))
         }
 
+        val pluginJar = ext.pluginJar
+        val testedVersion = ext.paperVersion
+        val serverJava = ext.javaLauncher.map { it.metadata.languageVersion.asInt() }
         project.tasks.withType(Test::class.java).configureEach { test ->
             test.useJUnitPlatform()
             test.javaLauncher.convention(ext.javaLauncher)
+            // A plugin whose main class is built for a newer Java than the server runs on fails to load
+            // with an UnsupportedClassVersionError deep in the server log; say what to change instead.
+            test.doFirst {
+                val compiled = classFileJava(pluginJar.get().asFile) ?: return@doFirst
+                val runtime = minOf(test.javaLauncher.get().metadata.languageVersion.asInt(), serverJava.get())
+                if (compiled > runtime) {
+                    throw GradleException(
+                        "The plugin's main class is built for Java $compiled, but the tests and Paper ${testedVersion.get()} run on Java $runtime. " +
+                            "Compile for Java $runtime, e.g. `kotlin { jvmToolchain($runtime) }`, or set `assayer { javaLauncher = ... }`.",
+                    )
+                }
+            }
             test.inputs.files(config.flatMap { it.outputFile }).withPropertyName("assayerConfig")
             test.inputs.files(serverClasspath).withPropertyName("assayerServerClasspath")
             test.inputs.files(ext.pluginJar, ext.extraPlugins, extraPluginJars).withPropertyName("assayerPlugins")
@@ -184,18 +213,58 @@ abstract class ShadowedAcceptsExternal : AttributeCompatibilityRule<Bundling> {
 internal data class BuildInfo(
     val version: String,
     val group: String,
+    /** The default `paperVersion`: the newest supported one. */
     val paperVersion: String,
-    val paperBuild: Int,
     val junitPlatformMin: String,
+    /** Supported Paper versions, oldest first. */
+    val releases: Map<String, PaperRelease>,
 ) {
     companion object {
         fun load(): BuildInfo {
-            val p = Properties()
-            AssayerPlugin::class.java.getResourceAsStream("/assayer-build.properties")!!.use { p.load(it) }
-            return BuildInfo(
-                p.getProperty("version"), p.getProperty("group"), p.getProperty("paperVersion"), p.getProperty("paperBuild").toInt(),
-                p.getProperty("junitPlatformMin"),
-            )
+            val p = properties("/assayer-build.properties")
+            val v = properties("/assayer-paper-versions.properties")
+            val releases = v.getProperty("versions").split(',').associateWith { version ->
+                PaperRelease(
+                    version, v.getProperty("$version.artifact"), v.getProperty("$version.build").toInt(),
+                    v.getProperty("$version.channel"), v.getProperty("$version.java").toInt(),
+                )
+            }
+            return BuildInfo(p.getProperty("version"), p.getProperty("group"), p.getProperty("paperVersion"), p.getProperty("junitPlatformMin"), releases)
+        }
+
+        private fun properties(name: String) = Properties().apply { AssayerPlugin::class.java.getResourceAsStream(name)!!.use { load(it) } }
+    }
+}
+
+/**
+ * A supported Paper version: the harness [artifact] built for it, the [build] used by default, and
+ * the oldest [java] it runs on.
+ */
+internal data class PaperRelease(val version: String, val artifact: String, val build: Int, val channel: String, val java: Int) {
+    /** The paper-api version for [build]. Before 26.1 Paper published one snapshot per Minecraft version. */
+    fun api(build: Int): String = if (version.startsWith("1.")) "$version-R0.1-SNAPSHOT" else "$version.build.$build-$channel"
+}
+
+/**
+ * The Java version of the plugin's main class in [jar] (class file major version minus 44): the
+ * class `paper-plugin.yml` or `plugin.yml` names, which Paper loads first. Null if there is none.
+ */
+internal fun classFileJava(jar: File): Int? {
+    if (!jar.isFile) return null
+    ZipFile(jar).use { zip ->
+        val descriptor = listOf("paper-plugin.yml", "plugin.yml").firstNotNullOfOrNull { zip.getEntry(it) } ?: return null
+        val yaml = runCatching { zip.getInputStream(descriptor).use { Yaml(DescriptorConstructor()).load<Any?>(it) } as? Map<*, *> }.getOrNull()
+        val main = yaml?.get("main")?.toString() ?: return null
+        val entry = zip.getEntry(main.replace('.', '/') + ".class") ?: return null
+        DataInputStream(zip.getInputStream(entry)).use { input ->
+            if (input.readInt() != 0xCAFEBABE.toInt()) return null
+            input.readUnsignedShort()
+            return input.readUnsignedShort() - 44
         }
     }
 }
+
+internal fun unsupportedVersion(version: String, build: BuildInfo) = GradleException(
+    "Assayer ${build.version} does not support Paper $version. Supported versions: ${build.releases.keys.joinToString()}. " +
+        "Set `assayer { paperVersion = \"...\" }` to one of them.",
+)

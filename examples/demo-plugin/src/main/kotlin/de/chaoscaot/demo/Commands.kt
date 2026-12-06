@@ -6,7 +6,6 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.title.Title
 import org.bukkit.Bukkit
-import org.bukkit.attribute.Attribute
 import org.bukkit.command.ConsoleCommandSender
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
@@ -36,7 +35,9 @@ class HealCommand : BasicCommand {
             source.sender.sendMessage("Only players can be healed")
             return
         }
-        player.health = player.getAttribute(Attribute.MAX_HEALTH)!!.value
+        // Not the max-health attribute: its constant was renamed in 1.21.3, and the demo runs on 1.21 too.
+        @Suppress("DEPRECATION")
+        player.health = player.maxHealth
         player.foodLevel = 20
         player.sendMessage(Component.text("You have been healed", NamedTextColor.GREEN))
     }

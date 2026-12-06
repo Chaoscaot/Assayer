@@ -18,7 +18,8 @@ class ShopSpec : PaperSpec({
 })
 ```
 
-Built for Paper 26.3 (build 273), Java 25 and Gradle 9.
+Runs on Paper 1.21 to 26.3 (26.3 build 273 by default), Java 21 or 25 depending on the
+version, and Gradle 9.
 
 Coding agents: start with [`skills/assayer/SKILL.md`](skills/assayer/SKILL.md). It is a skill you
 can copy into a plugin repository's `.claude/skills/` or `.agents/skills/` folder.
@@ -256,8 +257,8 @@ tasks.register<Test>("e2eTest") {
 ```kotlin
 assayer {
     acceptEula = true
-    paperVersion = "26.3"                    // defaults to the version the harness was built for
-    paperBuild = 273
+    paperVersion = "1.21.4"                  // 1.21 to 26.3; default: 26.3
+    paperBuild = 232                         // default: the tested build of paperVersion
     pluginJar = tasks.shadowJar.flatMap { it.archiveFile }  // automatic with the com.gradleup.shadow plugin
     extraPlugins.from(file("libs/LuckPerms.jar"))
     serverProperties.put("difficulty", "hard")
@@ -273,6 +274,51 @@ assayer {
     providedByPlugin.from(configurations.named("pluginLibraries")) // libraries your PluginLoader adds
 }
 ```
+
+### Paper versions
+
+`paperVersion` takes any Paper version from 1.21 to 26.3: 1.21, 1.21.1, 1.21.3 to 1.21.11, 26.1.1,
+26.1.2, 26.2 and 26.3 (Paper has no 1.21.2 build). The Gradle plugin picks the harness built for
+it, the paper-api for the tests and a default `paperBuild`; any other version fails with the list of
+supported ones. To compile the plugin against the same API, use `assayer.paperApi`, a read-only
+value with the paper-api dependency for `paperVersion`:
+
+```kotlin
+dependencies { compileOnly(assayer.paperApi) }
+```
+
+The server and the test JVM run on a toolchain of the oldest Java the version needs: Java 21 for
+1.21.x, Java 25 from 26.1 on (`javaLauncher` changes it). Compile the plugin and the tests for that
+Java too, e.g. `kotlin { jvmToolchain(21) }` for 1.21.x, or the server can't load them.
+
+What differs on older versions:
+
+- **Worlds.** A world folder only loads on the version that saved it or a newer one, and 26.1
+  changed the layout (see [The main world](#the-main-world)). Keep one `worldTemplate` per layout,
+  saved by the oldest version you test: the demo's `src/test/world` was saved by 26.1.1, and
+  `src/test/world-1.21` by 1.21. Paper 1.21.x keeps a template's own difficulty instead
+  of the one in `server.properties`. When you switch to an older `paperVersion`, the server
+  directory (`build/assayer/server*`) starts over, since configs written by a newer Paper don't
+  load.
+- **Connection.** Before 26.3, fake players connect to the server's port over loopback TCP
+  instead of an in-memory channel, because Paper's pre-login code needs a socket address.
+  They connect to the `server-ip` (127.0.0.1 unless `serverProperties` changes it); Paper doesn't
+  throttle connections from 127.0.0.1.
+- **Joining.** Before 1.21.4 the client sends no "world loaded" packet, so `player()` returns
+  once the server has ticked the new player, after every `PlayerJoinEvent` listener ran.
+- **Entities.** Up to 1.21.11, `interact(entity)` sends what a vanilla client sends: an
+  "interact at" packet, then an "interact" packet, so both `PlayerInteractAtEntityEvent` and
+  `PlayerInteractEntityEvent` fire. Armor stands use up the first one, as in vanilla, so only
+  `PlayerInteractAtEntityEvent` fires for them, unless the stand is a marker, the player holds a
+  name tag or is in spectator mode. From 26.1 on the client sends one packet and
+  Paper fires both events, for armor stands too.
+- **Console.** Before 26.3 vanilla command feedback has no `System chat:` prefix in the log, so
+  `console(...)` collects every line `MinecraftServer`'s logger prints during the command.
+- **Raw packets.** `packets<T>()` and `receivePacket` use the server's own packet classes, which
+  change between versions.
+
+`./gradlew test -PpaperVersion=<version>` in `examples/demo-plugin` runs the demo suite on any of
+these versions.
 
 ### Server files
 
@@ -293,8 +339,8 @@ A file you delete from `src/test/server` is deleted from the server on the next 
 change `online-mode`, `enforce-secure-profile`, `white-list` or `enforce-whitelist`, which fake
 players need off, `server-ip` or
 `server-port`, which keep the server on a free local port, or `level-name`, which comes from
-`worldName`. A `bukkit.yml` replaces the harness's one, so keep
-`connection-throttle: -1` in it or players joining in quick succession get throttled. `eula.txt` is
+`worldName`. A `bukkit.yml` replaces the harness's one. Fake players connect from 127.0.0.1, which Paper
+doesn't throttle; if `serverProperties` moves `server-ip`, keep `connection-throttle: -1` in it. `eula.txt` is
 ignored; use `acceptEula`. Plugin jars don't belong here; add them with `extraPlugins`. Fake players
 connect directly, so keep BungeeCord (`spigot.yml`) and Velocity forwarding (`paper-global.yml`)
 off in copied configs.
@@ -400,9 +446,10 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
 
 ## Limitations
 
-- **Version-locked.** The fake client uses server internals and is compiled against Paper 26.3
-  build 273. Other builds of 26.3 probably work, other Minecraft versions need a matching harness
-  release.
+- **Paper 1.21 to 26.3 only.** The fake client uses server internals, so each Assayer release
+  supports the versions it was built and tested for (see [Paper versions](#paper-versions)).
+  Other builds of those versions probably work. Older Minecraft versions, and newer ones than the
+  release knows, need a harness built for them.
 - **Specs share their server.** Each spec runs on one server, after or alongside other specs. The
   context cleans up what it created, but other world changes persist between the tests and specs
   of one server. `origin` gives every test its own spot 128 blocks apart to keep them out of each
@@ -449,10 +496,12 @@ classes the server loaded from it. Don't bundle the shared plugin into your own 
 
 | Path | Contents |
 |------|----------|
-| `harness/` | DSL, assertions, JUnit engine, in-server runner, fake client |
+| `harness/` | DSL, assertions, JUnit engine, in-server runner, fake client; published as `harness` for the newest Paper version |
+| `harness/src/versions/` | the code that differs between Minecraft versions, one directory per version range |
+| `harness/lines/` | the harness for each older group of Paper versions, published as `harness-<group>` from the same sources |
 | `gradle-plugin/` | `de.chaoscaot.assayer` Gradle plugin |
-| `build-logic/` | patches the Paper server jar (from Mojang's jar plus Paper's bsdiff patch) so the harness compiles against server internals |
-| `examples/demo-plugin/` | a Kotlin Paper plugin with 65 tests of every kind above |
+| `build-logic/` | the supported Paper versions (`PaperTarget.kt`), and patching the Paper server jar (from Mojang's jar plus Paper's bsdiff patch) so the harness compiles against server internals |
+| `examples/demo-plugin/` | a Kotlin Paper plugin with 74 tests of every kind above; `-PpaperVersion=<version>` runs them on another Paper version |
 | `examples/monorepo/` | a plugin and the shared library plugin it depends on, plus a `plugin.yml` plugin with `libraries:` that stays on JUnit 5, built in one Gradle build |
 
 Build with `./gradlew build`; run the demo suite with `cd examples/demo-plugin && ./gradlew test`

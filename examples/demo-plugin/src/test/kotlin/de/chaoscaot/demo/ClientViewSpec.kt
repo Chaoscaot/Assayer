@@ -65,6 +65,7 @@ class ClientViewSpec : PaperSpec({
             color(NamedTextColor.RED)
             addEntry("Kills")
         }
+        board.registerNewTeam("plain").addEntry("Plain")
         objective.getScore("Kills").score = 3
         objective.getScore("Plain").apply {
             score = 1
@@ -85,6 +86,7 @@ class ClientViewSpec : PaperSpec({
         val scoreboard = player.clientScoreboard()
         scoreboard.objectiveIn(DisplaySlot.SIDEBAR)?.name shouldBe "stats"
         scoreboard.teamOf("Kills")?.color shouldBe NamedTextColor.RED
+        scoreboard.teamOf("Plain").shouldNotBeNull().color shouldBe null
     }
 
     test("tab list header and footer") {

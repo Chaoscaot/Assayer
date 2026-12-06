@@ -9,8 +9,9 @@ Assayer runs your specs inside a real Paper server that Gradle starts for you. P
 headless clients that log in over the real protocol, so a green spec shows the behaviour it
 asserts happens in a running server, not against a mock.
 
-Built for Paper 26.3 build 273, Java 25, Gradle 9, JUnit 5.8.2+ or 6 and Kotlin 2.4. The plugin
-under test may be Java or Kotlin; the specs are Kotlin.
+Runs on Paper 1.21 to 26.3 (26.3 build 273 by default), Java 21 for 1.21.x or Java 25 from 26.1
+on, Gradle 9, JUnit 5.8.2+ or 6 and Kotlin 2.4. The plugin under test may be Java or Kotlin; the
+specs are Kotlin.
 
 ## 1. Set up the project
 
@@ -42,6 +43,24 @@ older copy in the plugin makes the tests load a second one, and passing Kotlin t
 test and plugin fails. A JDK 25 must be installed. `jvmToolchain(25)` also compiles the plugin
 itself for Java 25; ask the user before raising it for a plugin that supports older servers.
 
+For a plugin that targets an older server, set `paperVersion` (1.21 to 26.3; see
+`reference.md` for the list) and compile for that server's Java, which Assayer also runs the
+server and tests on. Versions before 26.3 and `assayer.paperApi` need an Assayer release newer than
+0.1.0:
+
+```kotlin
+kotlin { jvmToolchain(21) }          // Java 21 for 1.21.x, 25 from 26.1 on
+dependencies { compileOnly(assayer.paperApi) }   // the paper-api of paperVersion
+
+assayer {
+    acceptEula = true
+    paperVersion = "1.21.4"
+}
+```
+
+A `src/test/world` template must be saved by that version or an older one; 26.1 changed the
+world layout.
+
 `acceptEula = true` accepts the Minecraft EULA on the user's behalf. Ask the user before you add
 it to their build. Without it every spec fails with an explanation.
 
@@ -52,7 +71,7 @@ repositories, set `configureDependencies = false` and declare:
 
 ```kotlin
 dependencies {
-    testImplementation("de.chaoscaot.assayer:harness:0.1.0")
+    testImplementation("de.chaoscaot.assayer:harness:0.1.0")   // harness-<group> for older versions, see reference.md
     testImplementation("io.papermc.paper:paper-api:26.3.build.273-stable")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3") // 1.x.y on JUnit 5.x.y
 }
@@ -241,4 +260,9 @@ you can name why that was not possible.
   test classpath. Use the typed accessors: chat, action bars, titles, sounds, particles, resource
   packs, boss bars, sidebar/scoreboard and tab list. Entity metadata, single-client block changes
   and custom payloads have no typed accessor yet.
-- Another Minecraft version needs a matching Assayer release. Other builds of 26.3 probably work.
+- Only Paper 1.21 to 26.3 are supported; another `paperVersion` fails with the supported list.
+  Before 26.3 the fake players connect over loopback TCP, before 1.21.4 `player()` waits for the
+  first server tick instead of a "world loaded" packet, and up to 1.21.11 `interact(entity)` fires
+  both `PlayerInteractAtEntityEvent` and `PlayerInteractEntityEvent`; an armor stand can use up
+  the first, and then only that one fires, as with a vanilla client. Switching to an older version
+  starts the server directory over.

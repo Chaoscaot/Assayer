@@ -1,6 +1,7 @@
 package de.chaoscaot.assayer.internal.runtime
 
 import de.chaoscaot.assayer.internal.client.FakeClient
+import de.chaoscaot.assayer.internal.version.Transport
 import kotlinx.coroutines.CoroutineDispatcher
 import net.minecraft.server.MinecraftServer
 import org.bukkit.Bukkit
@@ -19,7 +20,7 @@ internal class HarnessRuntime(val plugin: JavaPlugin) : Listener {
     val dispatcher: CoroutineDispatcher = MainThreadDispatcher(plugin)
     val nms: MinecraftServer get() = MinecraftServer.getServer()
 
-    private val memoryAddress: SocketAddress by lazy { nms.connection.startMemoryChannel() }
+    private val clientAddress: SocketAddress by lazy { Transport.serverAddress(nms) }
     private val pendingByName = ConcurrentHashMap<String, FakeClient>()
     private val clients = ConcurrentHashMap<UUID, FakeClient>()
 
@@ -34,7 +35,7 @@ internal class HarnessRuntime(val plugin: JavaPlugin) : Listener {
 
     fun connect(client: FakeClient) {
         pendingByName[client.name.lowercase()] = client
-        client.connect(memoryAddress)
+        client.connect(clientAddress)
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

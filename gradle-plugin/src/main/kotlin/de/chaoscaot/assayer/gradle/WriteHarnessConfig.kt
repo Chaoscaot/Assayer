@@ -30,6 +30,7 @@ import java.util.Properties
 abstract class WriteHarnessConfig : DefaultTask() {
     @get:Input abstract val java: Property<String>
     @get:InputFile @get:PathSensitive(PathSensitivity.ABSOLUTE) abstract val paperJar: RegularFileProperty
+    @get:Input abstract val paperVersion: Property<String>
     @get:Input abstract val serverDir: Property<String>
     @get:Input abstract val bundlerRepoDir: Property<String>
     @get:InputFiles @get:PathSensitive(PathSensitivity.ABSOLUTE) abstract val pluginJars: ConfigurableFileCollection
@@ -67,6 +68,7 @@ abstract class WriteHarnessConfig : DefaultTask() {
         val p = Properties()
         p["java"] = java.get()
         p["paperJar"] = paperJar.get().asFile.absolutePath
+        p["paperVersion"] = paperVersion.get()
         p["serverDir"] = serverDir.get()
         p["bundlerRepoDir"] = bundlerRepoDir.get()
         p["pluginJars"] = pluginJars.files.joinToString(File.pathSeparator) { it.absolutePath }

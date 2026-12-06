@@ -1,9 +1,14 @@
 package de.chaoscaot.assayer.internal.client
 
+import de.chaoscaot.assayer.internal.version.ClientLoading
+import de.chaoscaot.assayer.internal.version.CodeOfConduct
+import de.chaoscaot.assayer.internal.version.GameProtocol
+import de.chaoscaot.assayer.internal.version.Login
+import de.chaoscaot.assayer.internal.version.Teleports
+import de.chaoscaot.assayer.internal.version.Transport
 import io.papermc.paper.adventure.PaperAdventure
 import net.minecraft.network.Connection
 import net.minecraft.network.DisconnectionDetails
-import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.protocol.Packet
 import net.minecraft.network.protocol.common.ClientboundDisconnectPacket
 import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket
@@ -12,11 +17,9 @@ import net.minecraft.network.protocol.common.ServerboundClientInformationPacket
 import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket
 import net.minecraft.network.protocol.common.ServerboundPongPacket
 import net.minecraft.network.protocol.configuration.ClientConfigurationPacketListener
-import net.minecraft.network.protocol.configuration.ClientboundCodeOfConductPacket
 import net.minecraft.network.protocol.configuration.ClientboundFinishConfigurationPacket
 import net.minecraft.network.protocol.configuration.ClientboundSelectKnownPacks
 import net.minecraft.network.protocol.configuration.ConfigurationProtocols
-import net.minecraft.network.protocol.configuration.ServerboundAcceptCodeOfConductPacket
 import net.minecraft.network.protocol.configuration.ServerboundFinishConfigurationPacket
 import net.minecraft.network.protocol.configuration.ServerboundSelectKnownPacks
 import net.minecraft.network.protocol.game.ClientGamePacketListener
@@ -31,21 +34,17 @@ import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket
 import net.minecraft.network.protocol.game.ClientboundSetScorePacket
 import net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket
 import net.minecraft.network.protocol.game.ClientboundTabListPacket
+import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.protocol.game.GameProtocols
-import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket
 import net.minecraft.network.protocol.game.ServerboundChunkBatchReceivedPacket
 import net.minecraft.network.protocol.game.ServerboundConfigurationAcknowledgedPacket
-import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket
 import net.minecraft.network.protocol.login.ClientLoginPacketListener
+import net.minecraft.network.protocol.login.ClientboundLoginCompressionPacket
 import net.minecraft.network.protocol.login.ClientboundLoginDisconnectPacket
-import net.minecraft.network.protocol.login.ClientboundLoginFinishedPacket
 import net.minecraft.network.protocol.login.ServerboundHelloPacket
 import net.minecraft.network.protocol.login.ServerboundLoginAcknowledgedPacket
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ClientInformation
-import net.minecraft.world.entity.player.ChatVisiblity
-import net.minecraft.world.entity.HumanoidArm
-import net.minecraft.server.level.ParticleStatus
 import net.kyori.adventure.text.Component
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
@@ -64,7 +63,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A headless Minecraft client connected through an in-memory Netty channel.
+ * A headless Minecraft client, connected through an in-memory Netty channel or, before 26.3, over
+ * loopback TCP (see Transport).
  *
  * It runs the real login, configuration and play protocol, so the server treats it like any
  * other player: pre-login and login events fire, player data loads, packets get sent. Clientbound
@@ -94,8 +94,10 @@ internal class FakeClient(val name: String, private val information: ClientInfor
     val isConnected: Boolean get() = this::connection.isInitialized && connection.isConnected
 
     fun connect(serverAddress: SocketAddress) {
-        connection = Connection.connectToLocalServer(serverAddress)
-        patchServerSideAddress()
+        connection = Transport.connect(serverAddress)
+        if (!Transport.IN_MEMORY) disablePacketLimiter()
+        awaitChannel()
+        if (Transport.IN_MEMORY) patchServerSideAddress()
         connection.initiateServerboundPlayConnection("127.0.0.1", 25565, proxy<ClientLoginPacketListener>(::onLogin))
         connection.send(ServerboundHelloPacket(name, offlineUuid(name)))
     }
@@ -138,21 +140,26 @@ internal class FakeClient(val name: String, private val information: ClientInfor
 
     private fun onLogin(packet: Any) {
         when (packet) {
-            is ClientboundLoginFinishedPacket -> {
+            is ClientboundLoginDisconnectPacket -> onDisconnected(PaperAdventure.asAdventure(packet.reason))
+            // Only over TCP (see Transport); like a vanilla client, compress from now on.
+            is ClientboundLoginCompressionPacket -> connection.setupCompression(packet.compressionThreshold, false)
+            else -> if (Login.isFinished(packet)) {
                 connection.setupInboundProtocol(ConfigurationProtocols.CLIENTBOUND, proxy<ClientConfigurationPacketListener>(::onConfiguration))
                 connection.send(ServerboundLoginAcknowledgedPacket.INSTANCE)
                 connection.setupOutboundProtocol(ConfigurationProtocols.SERVERBOUND)
                 connection.send(ServerboundClientInformationPacket(information))
             }
-            is ClientboundLoginDisconnectPacket -> onDisconnected(PaperAdventure.asAdventure(packet.reason()))
         }
     }
 
     private fun onConfiguration(packet: Any) {
         if (handleCommon(packet)) return
+        CodeOfConduct.reply(packet)?.let { reply ->
+            connection.send(reply)
+            return
+        }
         when (packet) {
             is ClientboundSelectKnownPacks -> connection.send(ServerboundSelectKnownPacks(packet.knownPacks()))
-            is ClientboundCodeOfConductPacket -> connection.send(ServerboundAcceptCodeOfConductPacket.INSTANCE)
             is ClientboundFinishConfigurationPacket -> {
                 val registries = MinecraftServer.getServer().registryAccess()
                 connection.setupInboundProtocol(
@@ -160,9 +167,7 @@ internal class FakeClient(val name: String, private val information: ClientInfor
                     proxy<ClientGamePacketListener>(::onGame),
                 )
                 connection.send(ServerboundFinishConfigurationPacket.INSTANCE)
-                connection.setupOutboundProtocol(
-                    GameProtocols.SERVERBOUND_TEMPLATE.bind(RegistryFriendlyByteBuf.decorator(registries), GameContext),
-                )
+                connection.setupOutboundProtocol(GameProtocol.serverbound(registries))
             }
         }
     }
@@ -179,11 +184,11 @@ internal class FakeClient(val name: String, private val information: ClientInfor
         if (handleCommon(packet)) return
         when (packet) {
             is ClientboundPlayerPositionPacket -> {
-                val pos = packet.change().position()
-                connection.send(ServerboundAcceptTeleportationPacket(packet.id(), pos.x, pos.y, pos.z, packet.change().yRot(), packet.change().xRot()))
+                connection.send(Teleports.reply(packet))
                 // A vanilla client reports "world loaded" after the first position; until then the
-                // server ignores interactions and keeps the player invulnerable.
-                if (loadedSent.compareAndSet(false, true)) connection.send(ServerboundPlayerLoadedPacket())
+                // server ignores interactions and keeps the player invulnerable (from 1.21.4 on).
+                val loaded = ClientLoading.loadedPacket()
+                if (loaded != null && loadedSent.compareAndSet(false, true)) connection.send(loaded)
             }
             is ClientboundChunkBatchFinishedPacket -> connection.send(ServerboundChunkBatchReceivedPacket(64f))
             is ClientboundStartConfigurationPacket -> {
@@ -218,14 +223,33 @@ internal class FakeClient(val name: String, private val information: ClientInfor
     }
 
     /**
+     * Paper's packet limiter runs on every Connection, this client's too, where it counts the
+     * packets the server sends. Over TCP, fast ticks deliver them faster than a real server does,
+     * and the client disconnected itself for "packet spam". Per-packet limits only cover packets
+     * the server receives, so the overall counter is the one to remove.
+     */
+    private fun disablePacketLimiter() {
+        Connection::class.java.getDeclaredField("allPacketCounts").apply { isAccessible = true }.set(connection, null)
+    }
+
+    /**
+     * Connection.channel is assigned in channelActive on the event loop, possibly after connect
+     * returned. Until then the connection queues what it sends, and the queue can be flushed on the
+     * event loop while a later packet goes out directly, ahead of the handshake.
+     */
+    private fun awaitChannel() {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (connection.channel == null && System.nanoTime() < deadline) Thread.onSpinWait()
+        checkNotNull(connection.channel) { "Client $name could not connect to the server" }
+    }
+
+    /**
      * The server stores the connection's remote address and casts it to InetSocketAddress during
      * login (pre-login events carry an InetAddress). In-memory channels have a LocalAddress, so we
      * replace it with a loopback address before the handshake is sent.
      */
     private fun patchServerSideAddress() {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        // Connection.channel is assigned in channelActive on the event loop, possibly after connect returned.
-        while (connection.channel == null && System.nanoTime() < deadline) Thread.onSpinWait()
         val clientAddress = connection.channel.localAddress()
         val connections = MinecraftServer.getServer().connection.connections
         while (System.nanoTime() < deadline) {
@@ -276,11 +300,6 @@ internal class FakeClient(val name: String, private val information: ClientInfor
         return Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java), handler) as T
     }
 
-    private object GameContext : GameProtocols.Context {
-        override fun hasInfiniteMaterials() = false
-        override fun canUseCommandBlocks() = false
-    }
-
     companion object {
         private val SYNC_IDS = AtomicInteger(-1_000_000)
         private const val QUICK_SYNC_MILLIS = 5L
@@ -297,9 +316,7 @@ internal class FakeClient(val name: String, private val information: ClientInfor
 
         fun offlineUuid(name: String): UUID = UUID.nameUUIDFromBytes("OfflinePlayer:$name".toByteArray(Charsets.UTF_8))
 
-        fun information(locale: String, viewDistance: Int = 2): ClientInformation = ClientInformation(
-            locale, viewDistance, ChatVisiblity.FULL, true, 0x7F, HumanoidArm.RIGHT, false, true, ParticleStatus.ALL,
-        )
+        fun information(locale: String, viewDistance: Int = 2): ClientInformation = Login.clientInformation(locale, viewDistance)
     }
 }
 

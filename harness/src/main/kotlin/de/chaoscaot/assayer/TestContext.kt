@@ -128,7 +128,7 @@ class TestContext internal constructor(
         // Wait until the client confirmed its spawn position and reported the world as loaded,
         // like a real client leaving the loading screen; before that interactions are ignored.
         val handle = (player as org.bukkit.craftbukkit.entity.CraftPlayer).handle
-        awaitCondition(options.joinTimeout, "$name to finish loading") { handle.connection.hasClientLoaded() }
+        awaitCondition(options.joinTimeout, "$name to finish loading") { de.chaoscaot.assayer.internal.version.ClientLoading.hasLoaded(handle) }
         client.sync(runtime.nms)
         options.gameMode?.let { player.gameMode = it }
         if (options.op) player.isOp = true

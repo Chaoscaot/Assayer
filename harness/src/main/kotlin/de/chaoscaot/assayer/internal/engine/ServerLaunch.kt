@@ -64,6 +64,12 @@ internal class ServerLaunch private constructor(
     fun shutdownTimeoutSeconds(index: Int): Long =
         config.shutdownTimeoutSeconds + if (recording != null && index == 0) RECORDING_SECONDS else 0
 
+    /** The server JVM's feature version, from its `release` file; 0 if unknown. */
+    private val javaFeatureVersion: Int by lazy {
+        val release = File(config.java.canonicalFile.parentFile.parentFile, "release").takeIf { it.isFile }?.readText().orEmpty()
+        Regex("JAVA_VERSION=\"(\\d+)").find(release)?.groupValues?.get(1)?.toInt() ?: 0
+    }
+
     fun command(index: Int, port: Int, serverDir: File): List<String> = buildList {
         add(config.java.absolutePath)
         // First, so it stays within the part of the command line ProcessHandle reports (see ServerSlot).
@@ -73,7 +79,8 @@ internal class ServerLaunch private constructor(
             // logs an "[error][cds]" line about it on every start, although the archive works. That
             // line would only mislead someone reading the server log. `jvmArgs` can turn it back on.
             add("-Xlog:cds=off")
-            add("-Xlog:aot=off")
+            // The `aot` log tag exists from Java 24 on; older JVMs refuse to start with it.
+            if (javaFeatureVersion >= 24) add("-Xlog:aot=off")
         }
         addAll(config.jvmArgs)
         if (archive != null) add("-XX:SharedArchiveFile=${archive.absolutePath}")
