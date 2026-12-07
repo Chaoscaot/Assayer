@@ -2,9 +2,9 @@
 
 # Assayer
 
-A Gradle plugin and Kotlin DSL for testing Paper plugins. Tests run inside a real Paper server
+A Gradle plugin, Maven plugin and Kotlin DSL for testing Paper plugins. Tests run inside a real Paper server
 that the plugin starts for you, and players are headless clients that log in over the real
-network protocol. Results show up in Gradle and your IDE like any JUnit test.
+network protocol. Results show up in the build and your IDE like any JUnit test.
 
 ```kotlin
 class ShopSpec : PaperSpec({
@@ -19,7 +19,7 @@ class ShopSpec : PaperSpec({
 ```
 
 Runs on Paper 1.21 to 26.3 (26.3 build 273 by default), Java 21 or 25 depending on the
-version, and Gradle 9.
+version, and Gradle 9 or Maven 3.9.
 
 Coding agents: start with [`skills/assayer/SKILL.md`](skills/assayer/SKILL.md). It is a skill you
 can copy into a plugin repository's `.claude/skills/` or `.agents/skills/` folder.
@@ -66,6 +66,10 @@ project on JUnit 5 stays on JUnit 5.
 Releases are on the Gradle Plugin Portal and Maven Central (`de.chaoscaot.assayer:harness`).
 To build against a local checkout instead, include this repository as a composite build like
 [`examples/demo-plugin/settings.gradle.kts`](examples/demo-plugin/settings.gradle.kts) does.
+
+Maven projects use `de.chaoscaot.assayer:assayer-maven-plugin` and declare the harness and
+paper-api themselves; [`examples/maven/pom.xml`](examples/maven/pom.xml) is a working pom, and
+[Maven configuration](skills/assayer/reference.md#maven-configuration) lists the options.
 
 ## How it works
 
@@ -115,18 +119,24 @@ performance.
 | `harness/src/versions/` | the code that differs between Minecraft versions, one directory per version range |
 | `harness/lines/` | the harness for each older group of Paper versions, published as `harness-<group>` from the same sources |
 | `gradle-plugin/` | `de.chaoscaot.assayer` Gradle plugin |
+| `maven-plugin/` | `assayer-maven-plugin`, which writes the same config from Maven |
+| `plugin-common/` | code both build plugins compile in: Paper download, supported versions, `plugin.yml` reading, the config file |
 | `build-logic/` | the supported Paper versions (`PaperTarget.kt`), and patching the Paper server jar (from Mojang's jar plus Paper's bsdiff patch) so the harness compiles against server internals |
 | `examples/demo-plugin/` | a Kotlin Paper plugin with 76 tests of every kind; `-PpaperVersion=<version>` runs them on another Paper version, `-PserverOutput=true` shows the server console |
 | `examples/monorepo/` | a plugin and the shared library plugin it depends on, plus a `plugin.yml` plugin with `libraries:` that stays on JUnit 5, built in one Gradle build |
+| `examples/maven/` | a Java plugin with `libraries:` and Kotlin specs, built with Maven |
 
 Build with `./gradlew build`; run the demo suite with `cd examples/demo-plugin && ./gradlew test`
-and the multi-project example with `cd examples/monorepo && ./gradlew test`.
+and the multi-project example with `cd examples/monorepo && ./gradlew test`. The Maven example
+uses this checkout from Maven's local repository: `./gradlew publishToMavenLocal`, then
+`cd examples/maven && ./mvnw test`.
 
 ## Releasing
 
 Publishing a GitHub release tagged `v<x.y.z>` runs [`release.yml`](.github/workflows/release.yml),
 which publishes version `x.y.z` to Maven Central and the Gradle Plugin Portal. Bump the
-`-SNAPSHOT` version in `gradle.properties` afterwards. If one target fails, run the workflow by
+`-SNAPSHOT` version in `gradle.properties` and `assayer.version` in `examples/maven/pom.xml`
+afterwards. If one target fails, run the workflow by
 hand with the tag and only that target.
 
 The workflow needs these repository secrets: `MAVEN_CENTRAL_USERNAME` and

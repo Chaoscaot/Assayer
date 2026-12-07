@@ -36,7 +36,8 @@ internal object ConfigFinder {
         val searched = fromSpecs.filter { it.config == null } + listOfNotNull(fromWorkingDir)
         return "No Assayer config found. The Assayer Gradle plugin writes it to $CONFIG; run the specs with " +
             "Gradle (./gradlew test). For IntelliJ's own test runner, run ./gradlew assayerConfig first " +
-            "and the engine finds it, or pass -Dassayer.config=<path>. Searched above " +
+            "and the engine finds it, or pass -Dassayer.config=<path>. In a Maven project, the assayer-maven-plugin " +
+            "writes target/assayer/config.properties and passes it to Surefire. Searched above " +
             searched.map { it.start }.distinct().joinToString() + "."
     }
 

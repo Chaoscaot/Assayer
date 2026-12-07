@@ -6,7 +6,7 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "assayer"
-include("harness", "gradle-plugin")
+include("harness", "gradle-plugin", "maven-plugin")
 // The harness for each older Paper line (PaperTarget.LINES), published as harness-<line>.
 file("harness/lines").listFiles().orEmpty().filter { it.resolve("build.gradle.kts").isFile }.forEach { dir ->
     include("harness-${dir.name}")

@@ -1,0 +1,10 @@
+name: Greeter
+version: '1.0.0'
+main: de.chaoscaot.greeter.GreeterPlugin
+api-version: '26.3'
+libraries:
+  - org.apache.commons:commons-collections4:4.4
+commands:
+  greet:
+    description: Greets a player
+    usage: /greet <name>
