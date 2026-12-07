@@ -17,7 +17,8 @@ specs are Kotlin.
 
 Skip this step if the build files already apply `de.chaoscaot.assayer`. For a Maven project,
 follow [reference.md](reference.md#maven-configuration) instead and run the specs with
-`mvn test`; Maven writes `target/` where this guide says `build/`.
+`mvn test`; Maven writes `target/` where this guide says `build/`, and its test reports go to
+`target/surefire-reports/`.
 
 Assayer is on the Gradle Plugin Portal and Maven Central, so `build.gradle.kts` only needs the
 plugin with a version. Use the latest release from

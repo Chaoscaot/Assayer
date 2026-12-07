@@ -227,20 +227,23 @@ The Maven plugin (`de.chaoscaot.assayer:assayer-maven-plugin`, Maven 3.9+ on Jav
 releases newer than 0.1.0) writes the same config from its `config` goal, which runs in
 `process-test-classes`. It doesn't add dependencies, so the
 pom declares the harness artifact and paper-api of `paperVersion` (see the table above), and Kotlin
-for the specs. [`examples/maven`](https://github.com/Chaoscaot/Assayer/tree/main/examples/maven)
+for the specs. Maven doesn't align JUnit versions the way Gradle does: a pom that also has JUnit
+Jupiter tests imports `org.junit:junit-bom` in `<dependencyManagement>`, or Jupiter gets the
+harness's older `junit-platform-engine`. `acceptEula` accepts the Minecraft EULA on the user's
+behalf; ask the user before adding it. [`examples/maven`](https://github.com/Chaoscaot/Assayer/tree/main/examples/maven)
 is a working pom.
 
 ```xml
 <plugin>
     <groupId>de.chaoscaot.assayer</groupId>
     <artifactId>assayer-maven-plugin</artifactId>
-    <version>0.1.0</version>
+    <version><!-- the latest release --></version>
     <executions><execution><goals><goal>config</goal></goals></execution></executions>
     <configuration>
         <acceptEula>true</acceptEula>
         <paperVersion>26.3</paperVersion>               <!-- like Gradle's; the harness and paper-api dependencies must match -->
         <paperBuild>273</paperBuild>
-        <pluginJar>${project.build.directory}/my-plugin-shaded.jar</pluginJar>   <!-- default: a jar of target/classes -->
+        <!-- <pluginJar>${project.build.directory}/my-plugin-shaded.jar</pluginJar>  default: a jar of target/classes; a shaded jar needs the Failsafe setup below -->
         <extraPlugins><extraPlugin>libs/LuckPerms.jar</extraPlugin></extraPlugins>
         <serverProperties><difficulty>hard</difficulty></serverProperties>
         <serverFiles><serverFile>src/shared-server</serverFile><serverFile>src/test/server</serverFile></serverFiles>
@@ -260,9 +263,11 @@ is a working pom.
 </plugin>
 ```
 
-Options the pom doesn't set can also come from the command line, e.g. `-Dassayer.showServerOutput=true`.
-The goal does nothing with `-DskipTests` or `-Dmaven.test.skip`, in a `pom`-packaging module, or in
-a module without test classes.
+`paperVersion`, `paperBuild`, `acceptEula`, `pluginJar`, `worldTemplate`, `java`, `freshWorld` and
+`showServerOutput` can also come from the command line when the pom doesn't set them, e.g.
+`-Dassayer.showServerOutput=true`. The goal does nothing in a `pom`-packaging module or a module
+without compiled test classes (also with `-Dmaven.test.skip`). It still runs with `-DskipTests`,
+since Failsafe may run the specs.
 
 - The server gets test classes, resources and `test`-scope libraries. Libraries of any other
   scope come from the plugin jar, the server (`provided`, paper-api and its dependencies) or the
@@ -276,8 +281,9 @@ a module without test classes.
   `-DargLine=...` on the command line replaces it, and `forkCount=0` ignores it; there, set
   `<systemPropertyVariables><assayer.config>${project.build.directory}/assayer/config.properties</assayer.config></systemPropertyVariables>`
   in Surefire's configuration instead.
-- Surefire runs only classes named `*Test` by default; add `<include>**/*Spec.java</include>` to its
-  `<includes>`. Surefire's report names spec tests by their class only (`MySpec.null`): read which
+- Surefire runs only classes named `Test*`, `*Test`, `*Tests` and `*TestCase` by default. Setting
+  `<includes>` replaces those, so list them next to `<include>**/*Spec.java</include>` as
+  `examples/maven` does. Surefire's report names spec tests by their class only (`MySpec.null`): read which
   test failed from the failure message and the spec's line in the stack trace.
 
 ## Older Paper versions

@@ -5,7 +5,6 @@ import de.chaoscaot.assayer.common.HarnessConfigFile
 import de.chaoscaot.assayer.common.TEST_JVM_ONLY
 import de.chaoscaot.assayer.common.classFileJava
 import de.chaoscaot.assayer.common.descriptorLibraries
-import de.chaoscaot.assayer.common.descriptorLibraryModules
 import de.chaoscaot.assayer.common.downloadPaper
 import org.apache.maven.artifact.Artifact
 import org.apache.maven.execution.MavenSession
@@ -142,19 +141,11 @@ class ConfigMojo : AbstractMojo() {
     @Parameter
     private var providedByPlugin: List<File> = emptyList()
 
-    @Parameter(property = "skipTests", defaultValue = "false")
-    private var skipTests: Boolean = false
-
-    @Parameter(property = "maven.test.skip", defaultValue = "false")
-    private var mavenTestSkip: Boolean = false
-
     override fun execute() {
-        if (skipTests || mavenTestSkip) {
-            log.info("Tests are skipped; not writing the Assayer config")
-            return
-        }
-        // A parent pom or a module without tests inherits the goal but has nothing to run.
-        if (project.packaging == "pom" || !File(project.build.testOutputDirectory).isDirectory) {
+        // A parent pom, a module without tests or a build with -Dmaven.test.skip has nothing to run. Not
+        // -DskipTests: Failsafe may still run the specs.
+        val testClasses = File(project.build.testOutputDirectory)
+        if (project.packaging == "pom" || !testClasses.walkTopDown().any { it.name.endsWith(".class") }) {
             log.info("No test classes; not writing the Assayer config")
             return
         }
@@ -253,7 +244,8 @@ class ConfigMojo : AbstractMojo() {
     }
 
     /**
-     * A plugin whose main class is built for a newer Java than the server runs on fails to load with an UnsupportedClassVersionError deep in the server log; say what to change instead.
+     * A plugin whose main class is built for a newer Java than the server runs on fails to load with
+     * an UnsupportedClassVersionError deep in the server log; say what to change instead.
      */
     private fun checkClassVersion(plugin: File, runtime: Int, version: String) {
         val compiled = classFileJava(plugin) ?: return
@@ -276,14 +268,14 @@ class ConfigMojo : AbstractMojo() {
         val fromServer = closure(listOfNotNull(paperApi?.let { "${it.groupId}:${it.artifactId}:${it.version}" }))
         // With `provided` paper-api and libraries, as usual, their dependencies are `provided` too; the
         // closures matter when one of them, or something it depends on, is also a test dependency.
-        val fromPlugin = closure(descriptorLibraries(plugin)) + descriptorLibraryModules(plugin)
+        val fromPlugin = closure(descriptorLibraries(plugin))
         val excluded = (extraPlugins + providedByPlugin + plugin).map { it.canonicalFile }.toSet()
         val main = File(project.build.outputDirectory).canonicalFile
         return project.testClasspathElements.map(::File).filter { f ->
             val file = f.canonicalFile
             val artifact = byFile[file]
-            // Paper loads the plain jars; a classified one (test fixtures, say) is the tests' own.
-            val module = artifact?.takeIf { it.classifier.isNullOrEmpty() }?.let { it.groupId to it.artifactId }
+            // Classifier included: a `tests` jar next to the plain one Paper loads is the tests' own.
+            val module = artifact?.let { Module(it.groupId, it.artifactId, it.classifier.orEmpty()) }
             file.exists() && file != main && file !in excluded &&
                 (artifact == null || artifact.scope == Artifact.SCOPE_TEST) &&
                 module !in fromServer && module !in fromPlugin &&
@@ -291,11 +283,14 @@ class ConfigMojo : AbstractMojo() {
         }
     }
 
-    /** Group and name of [coordinates] and everything they depend on at runtime, as Paper's library loader resolves them. */
-    private fun closure(coordinates: List<String>): Set<Pair<String, String>> {
+    private data class Module(val group: String, val name: String, val classifier: String)
+
+    /** [coordinates] and everything they depend on at runtime, as Paper's library loader resolves them. */
+    private fun closure(coordinates: List<String>): Set<Module> {
         if (coordinates.isEmpty()) return emptySet()
         val request = CollectRequest()
         request.repositories = project.remoteProjectRepositories
+        val modules = HashSet<Module>()
         for (c in coordinates) {
             val artifact = try {
                 DefaultArtifact(c)
@@ -303,6 +298,8 @@ class ConfigMojo : AbstractMojo() {
                 log.warn("Ignoring library '$c': ${e.message}")
                 continue
             }
+            // Listed modules count even when resolving their dependencies fails.
+            modules.add(Module(artifact.groupId, artifact.artifactId, artifact.classifier))
             request.addDependency(Dependency(artifact, "runtime"))
         }
         val root = try {
@@ -311,9 +308,8 @@ class ConfigMojo : AbstractMojo() {
             log.warn("Could not resolve every dependency of $coordinates; the test classpath may contain a second copy of some: ${e.message}")
             e.result.root
         }
-        val modules = HashSet<Pair<String, String>>()
         fun visit(node: DependencyNode) {
-            node.artifact?.let { modules.add(it.groupId to it.artifactId) }
+            node.artifact?.let { modules.add(Module(it.groupId, it.artifactId, it.classifier)) }
             node.children.forEach(::visit)
         }
         root?.children?.forEach(::visit)
