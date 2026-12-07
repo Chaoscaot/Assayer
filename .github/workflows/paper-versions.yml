@@ -55,7 +55,7 @@ jobs:
           java-version: 25
       - uses: gradle/actions/setup-gradle@v5
       - name: Publish this checkout to Maven's local repository
-        run: ./gradlew publishToMavenLocal
+        run: ./gradlew :harness:publishToMavenLocal :maven-plugin:publishToMavenLocal
       - name: Run the Maven example
         working-directory: examples/maven
         # The version this checkout publishes, in case the pom's assayer.version lags behind.

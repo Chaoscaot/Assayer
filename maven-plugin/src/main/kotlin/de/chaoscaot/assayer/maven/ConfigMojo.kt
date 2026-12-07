@@ -5,6 +5,7 @@ import de.chaoscaot.assayer.common.HarnessConfigFile
 import de.chaoscaot.assayer.common.TEST_JVM_ONLY
 import de.chaoscaot.assayer.common.classFileJava
 import de.chaoscaot.assayer.common.descriptorLibraries
+import de.chaoscaot.assayer.common.descriptorLibraryModules
 import de.chaoscaot.assayer.common.downloadPaper
 import org.apache.maven.artifact.Artifact
 import org.apache.maven.execution.MavenSession
@@ -141,9 +142,6 @@ class ConfigMojo : AbstractMojo() {
     @Parameter
     private var providedByPlugin: List<File> = emptyList()
 
-    @Parameter(property = "assayer.skip", defaultValue = "false")
-    private var skip: Boolean = false
-
     @Parameter(property = "skipTests", defaultValue = "false")
     private var skipTests: Boolean = false
 
@@ -151,8 +149,13 @@ class ConfigMojo : AbstractMojo() {
     private var mavenTestSkip: Boolean = false
 
     override fun execute() {
-        if (skip || skipTests || mavenTestSkip) {
+        if (skipTests || mavenTestSkip) {
             log.info("Tests are skipped; not writing the Assayer config")
+            return
+        }
+        // A parent pom or a module without tests inherits the goal but has nothing to run.
+        if (project.packaging == "pom" || !File(project.build.testOutputDirectory).isDirectory) {
+            log.info("No test classes; not writing the Assayer config")
             return
         }
         val build = BuildInfo.load()
@@ -175,12 +178,13 @@ class ConfigMojo : AbstractMojo() {
         val plugin = pluginJar ?: packClasses(outDir)
         if (!plugin.isFile) {
             throw MojoExecutionException(
-                "The plugin jar $plugin does not exist. Build it before the specs run (process-test-classes), " +
-                    "or leave <pluginJar> unset to install a jar of target/classes.",
+                "The plugin jar $plugin does not exist. A jar from the package phase needs this goal bound to a later " +
+                    "phase (pre-integration-test, with the specs run by Failsafe), or leave <pluginJar> unset to install a jar of target/classes.",
             )
         }
-        val (javaPath, javaVersion) = serverJava(release.java)
-        checkClassVersion(plugin, minOf(javaVersion ?: Int.MAX_VALUE, Runtime.version().feature()), version)
+        val (javaPath, javaVersion) = serverJava(version, release.java)
+        // Surefire may run the tests on another JDK (a toolchain), so only the server's Java is known.
+        javaVersion?.let { checkClassVersion(plugin, it, version) }
 
         val defaultServerFiles = File(project.basedir, "src/test/server")
         val config = File(outDir, "config.properties")
@@ -234,14 +238,14 @@ class ConfigMojo : AbstractMojo() {
     }
 
     /** The server's `java` and its version, when known. */
-    private fun serverJava(required: Int): Pair<String, Int?> {
+    private fun serverJava(version: String, required: Int): Pair<String, Int?> {
         java?.let { return it.absolutePath to null }
         val toolchain = toolchainManager.getToolchains(session, "jdk", mapOf("version" to "[$required,${required + 1})")).firstOrNull()
         toolchain?.findTool("java")?.let { return it to required }
         val current = Runtime.version().feature()
         if (current < required) {
             throw MojoExecutionException(
-                "Paper ${paperVersion ?: "this version"} needs Java $required, but Maven runs on Java $current and no JDK $required is in " +
+                "Paper $version needs Java $required, but Maven runs on Java $current and no JDK $required is in " +
                     "~/.m2/toolchains.xml. Run Maven on Java $required or newer, add a JDK $required toolchain, or set <java>.",
             )
         }
@@ -249,14 +253,13 @@ class ConfigMojo : AbstractMojo() {
     }
 
     /**
-     * A plugin whose main class is built for a newer Java than the server or tests run on fails to
-     * load with an UnsupportedClassVersionError deep in the server log; say what to change instead.
+     * A plugin whose main class is built for a newer Java than the server runs on fails to load with an UnsupportedClassVersionError deep in the server log; say what to change instead.
      */
     private fun checkClassVersion(plugin: File, runtime: Int, version: String) {
         val compiled = classFileJava(plugin) ?: return
         if (compiled > runtime) {
             throw MojoExecutionException(
-                "The plugin's main class is built for Java $compiled, but the tests and Paper $version run on Java $runtime. " +
+                "The plugin's main class is built for Java $compiled, but Paper $version runs on Java $runtime. " +
                     "Compile for Java $runtime (<maven.compiler.release>$runtime</maven.compiler.release>), or set <java>.",
             )
         }
@@ -271,15 +274,16 @@ class ConfigMojo : AbstractMojo() {
         val byFile = project.artifacts.filter { it.file != null }.associateBy { it.file.canonicalFile }
         val paperApi = project.artifacts.firstOrNull { it.groupId == "io.papermc.paper" && it.artifactId == "paper-api" }
         val fromServer = closure(listOfNotNull(paperApi?.let { "${it.groupId}:${it.artifactId}:${it.version}" }))
-        val libraries = descriptorLibraries(plugin)
-        val fromPlugin = closure(libraries) +
-            libraries.mapNotNull { c -> c.split(':').takeIf { it.size >= 2 }?.let { it[0] to it[1] } }
+        // With `provided` paper-api and libraries, as usual, their dependencies are `provided` too; the
+        // closures matter when one of them, or something it depends on, is also a test dependency.
+        val fromPlugin = closure(descriptorLibraries(plugin)) + descriptorLibraryModules(plugin)
         val excluded = (extraPlugins + providedByPlugin + plugin).map { it.canonicalFile }.toSet()
         val main = File(project.build.outputDirectory).canonicalFile
         return project.testClasspathElements.map(::File).filter { f ->
             val file = f.canonicalFile
             val artifact = byFile[file]
-            val module = artifact?.let { it.groupId to it.artifactId }
+            // Paper loads the plain jars; a classified one (test fixtures, say) is the tests' own.
+            val module = artifact?.takeIf { it.classifier.isNullOrEmpty() }?.let { it.groupId to it.artifactId }
             file.exists() && file != main && file !in excluded &&
                 (artifact == null || artifact.scope == Artifact.SCOPE_TEST) &&
                 module !in fromServer && module !in fromPlugin &&

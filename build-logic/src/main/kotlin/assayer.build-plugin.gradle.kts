@@ -13,7 +13,7 @@ dependencies {
 }
 
 // Gradle loads plugins on the daemon JVM and reads their Kotlin metadata with its embedded
-// compiler; Maven 3.9 runs on Java 17 and up.
+// compiler. The Maven plugin therefore also needs Maven to run on Java 17 or newer.
 tasks.withType<JavaCompile>().configureEach { options.release = 17 }
 kotlin {
     compilerOptions {

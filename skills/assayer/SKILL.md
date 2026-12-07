@@ -10,7 +10,7 @@ headless clients that log in over the real protocol, so a green spec shows the b
 asserts happens in a running server, not against a mock.
 
 Runs on Paper 1.21 to 26.3 (26.3 build 273 by default), Java 21 for 1.21.x or Java 25 from 26.1
-on, Gradle 9 or Maven 3.9, JUnit 5.8.2+ or 6 and Kotlin 2.4. The plugin under test may be Java or Kotlin; the
+on, Gradle 9 or Maven 3.9 (on Java 17+), JUnit 5.8.2+ or 6 and Kotlin 2.4. The plugin under test may be Java or Kotlin; the
 specs are Kotlin.
 
 ## 1. Set up the project

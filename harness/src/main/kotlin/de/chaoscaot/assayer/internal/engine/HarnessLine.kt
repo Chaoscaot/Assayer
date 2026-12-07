@@ -29,7 +29,7 @@ internal object HarnessLine {
         if (paperVersion == null || versions.isEmpty() || paperVersion in versions) return
         throw IllegalStateException(
             "This Assayer harness (line $id) runs on Paper ${versions.joinToString()}, but paperVersion is $paperVersion. " +
-                "Let the Gradle plugin add the harness (configureDependencies = true), or depend on the harness artifact for $paperVersion.",
+                "With Gradle, let the plugin add the harness (configureDependencies = true); otherwise depend on the harness artifact for $paperVersion.",
         )
     }
 }

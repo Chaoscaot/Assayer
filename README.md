@@ -19,7 +19,7 @@ class ShopSpec : PaperSpec({
 ```
 
 Runs on Paper 1.21 to 26.3 (26.3 build 273 by default), Java 21 or 25 depending on the
-version, and Gradle 9 or Maven 3.9.
+version, and Gradle 9 or Maven 3.9 on Java 17+.
 
 Coding agents: start with [`skills/assayer/SKILL.md`](skills/assayer/SKILL.md). It is a skill you
 can copy into a plugin repository's `.claude/skills/` or `.agents/skills/` folder.
