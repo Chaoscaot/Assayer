@@ -251,7 +251,7 @@ is a working pom.
         <worldName>world</worldName>
         <serverArgs><serverArg>--max-players=150</serverArg></serverArgs>
         <jvmArgs><jvmArg>-Xmx3G</jvmArg></jvmArgs>
-        <java>/usr/lib/jvm/java-25/bin/java</java>   <!-- default: a JDK toolchain of the version's Java, else Maven's Java -->
+        <java>/usr/lib/jvm/java-25/bin/java</java>   <!-- default: a JDK toolchain of the version's Java, else the build's selected toolchain, else Maven's Java -->
         <startupTimeoutSeconds>300</startupTimeoutSeconds>
         <shutdownTimeoutSeconds>60</shutdownTimeoutSeconds>
         <freshWorld>true</freshWorld>
@@ -266,8 +266,8 @@ is a working pom.
 `paperVersion`, `paperBuild`, `acceptEula`, `pluginJar`, `worldTemplate`, `java`, `freshWorld` and
 `showServerOutput` can also come from the command line when the pom doesn't set them, e.g.
 `-Dassayer.showServerOutput=true`. The goal does nothing in a `pom`-packaging module or a module
-without compiled test classes (also with `-Dmaven.test.skip`). It still runs with `-DskipTests`,
-since Failsafe may run the specs.
+without compiled test classes, and with `-Dmaven.test.skip`. It still runs with `-DskipTests`, which a
+pom can override for Failsafe.
 
 - The server gets test classes, resources and `test`-scope libraries. Libraries of any other
   scope come from the plugin jar, the server (`provided`, paper-api and its dependencies) or the

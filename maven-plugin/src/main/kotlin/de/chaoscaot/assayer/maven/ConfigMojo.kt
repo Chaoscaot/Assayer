@@ -17,6 +17,7 @@ import org.apache.maven.plugins.annotations.Parameter
 import org.apache.maven.plugins.annotations.ResolutionScope
 import org.apache.maven.project.MavenProject
 import org.apache.maven.toolchain.ToolchainManager
+import org.apache.maven.toolchain.ToolchainPrivate
 import org.eclipse.aether.RepositorySystem
 import org.eclipse.aether.artifact.DefaultArtifact
 import org.eclipse.aether.collection.CollectRequest
@@ -141,11 +142,14 @@ class ConfigMojo : AbstractMojo() {
     @Parameter
     private var providedByPlugin: List<File> = emptyList()
 
+    @Parameter(property = "maven.test.skip", defaultValue = "false")
+    private var mavenTestSkip: Boolean = false
+
     override fun execute() {
-        // A parent pom, a module without tests or a build with -Dmaven.test.skip has nothing to run. Not
-        // -DskipTests: Failsafe may still run the specs.
+        // A parent pom, a module without tests or a build with -Dmaven.test.skip has nothing to run.
+        // -DskipTests doesn't skip this goal: a pom can still have Failsafe run the specs.
         val testClasses = File(project.build.testOutputDirectory)
-        if (project.packaging == "pom" || !testClasses.walkTopDown().any { it.name.endsWith(".class") }) {
+        if (mavenTestSkip || project.packaging == "pom" || !testClasses.walkTopDown().any { it.name.endsWith(".class") }) {
             log.info("No test classes; not writing the Assayer config")
             return
         }
@@ -233,6 +237,11 @@ class ConfigMojo : AbstractMojo() {
         java?.let { return it.absolutePath to null }
         val toolchain = toolchainManager.getToolchains(session, "jdk", mapOf("version" to "[$required,${required + 1})")).firstOrNull()
         toolchain?.findTool("java")?.let { return it to required }
+        // The JDK the build selected (maven-toolchains-plugin), if new enough; its exact version is unknown.
+        val selected = toolchainManager.getToolchainFromBuildContext("jdk", session) as? ToolchainPrivate
+        if (selected != null && selected.matchesRequirements(mapOf("version" to "[$required,)"))) {
+            selected.findTool("java")?.let { return it to null }
+        }
         val current = Runtime.version().feature()
         if (current < required) {
             throw MojoExecutionException(
