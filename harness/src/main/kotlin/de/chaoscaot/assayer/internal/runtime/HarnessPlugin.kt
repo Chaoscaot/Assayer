@@ -68,6 +68,7 @@ class HarnessPlugin : JavaPlugin() {
     }
 
     override fun onDisable() {
+        runCatching { HarnessRuntime.current.realClients.shutdown() }
         channel?.close()
     }
 

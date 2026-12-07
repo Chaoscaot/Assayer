@@ -31,4 +31,8 @@ suite on the version with `cd examples/demo-plugin && ./gradlew test -PpaperVers
 and on every version whose line you changed. Names the harness reaches by reflection (`TickLoop`,
 `awaitingPositionFromClient` in `Players.kt`, `allPacketCounts` in `FakeClient.kt`) don't fail the
 compile; the demo suite catches them. A new newest version also means re-checking the logger names
-and prefix `console()` captures in `internal/runtime/ConsoleCapture.kt`.
+and prefix `console()` captures in `internal/runtime/ConsoleCapture.kt`, and moving real clients
+to it: `client-agent/` compiles against that version's vanilla client (fix it where it no longer
+compiles; names it reaches by reflection are in `Commands.java`), and `RealClientSpec` in the demo
+suite only runs on it, so update the version in `examples/demo-plugin/build.gradle.kts` and in the
+Mesa step of `.github/workflows/paper-versions.yml`.

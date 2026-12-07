@@ -2,7 +2,7 @@ package de.chaoscaot.assayer
 
 import com.destroystokyo.paper.event.brigadier.AsyncPlayerSendSuggestionsEvent
 import com.destroystokyo.paper.event.server.AsyncTabCompleteEvent
-import de.chaoscaot.assayer.internal.client.FakeClient
+import de.chaoscaot.assayer.internal.client.HarnessClient
 import de.chaoscaot.assayer.internal.runtime.HarnessRuntime
 import de.chaoscaot.assayer.internal.version.ClickInput
 import de.chaoscaot.assayer.internal.version.ContainerClicks
@@ -59,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 
 private val runtime get() = HarnessRuntime.current
-private val Player.client: FakeClient get() = runtime.clientOf(this)
+private val Player.client: HarnessClient get() = runtime.clientOf(this)
 private val Player.nms get() = (this as CraftPlayer).handle
 private val sequence = AtomicInteger(1)
 private val suggestionIds = AtomicInteger()

@@ -83,6 +83,9 @@ player("Alice") {
 
 Without a name, players are called `Tester1`, `Tester2`, ...
 
+`realClient = true` joins with a real Minecraft client instead of the in-process one; it can't
+be combined with `locale`. See "Real clients".
+
 ## Player actions (extension functions on `Player`)
 
 Each builds the serverbound packet a vanilla client sends. Effects are visible when the call
@@ -108,7 +111,7 @@ returns. Call them on the main thread (test bodies already are).
 | `moveTo(location, onGround = true)` | movement packet; large jumps are rejected as "moved too quickly" |
 | `quit()` | disconnect and wait for the quit |
 | `receivePacket(packet)` | send any serverbound packet (needs server internals, not on the test classpath by default) |
-| `isTestPlayer` | true for harness clients |
+| `isTestPlayer` | true for harness clients, real ones included |
 
 `Click` values: `LEFT`, `RIGHT`, `SHIFT_LEFT`, `SHIFT_RIGHT`, `MIDDLE`, `DROP`, `CONTROL_DROP`,
 `DOUBLE_CLICK`, `SWAP_OFFHAND`.
@@ -137,6 +140,59 @@ main thread, which could deadlock.
 | `clearReceived()` | forget the history so far; `bossBars()`, `sidebar()`, `clientScoreboard()` and the tab list keep what the client shows |
 | `syncClient()` | wait until every packet sent so far arrived; usually returns within the tick, so use `eventually`/`nextTick` for scheduled work |
 | `kickReason` | disconnect-screen reason or null (not suspending) |
+
+## Real clients
+
+`player { realClient = true }` joins with a real, unmodified Minecraft client in its own JVM
+instead of the in-process one. It decodes every packet over TCP and renders offscreen, so a test
+sees what a player would: a packet the client can't read disconnects it, and its screens, chat
+and screenshots come from the client itself. The player actions and received-packet calls above
+work for these players too; the received-packet calls read what the server sent them from the join
+event on, so packets sent earlier in the login (the login packet, the scoreboard at join) are
+missing. A denied join's `JoinResult.Denied.reason` is plain text.
+
+```kotlin
+test("the menu shows the reward", timeout = 3.minutes) {   // room for the first client start
+    val player = player { realClient = true }
+    ServerMenu.open(player)
+    val menu = player.realClient.screen().shouldNotBeNull()
+    menu.title shouldBe "Server Menu"
+    menu.items[4]?.type shouldBe Material.DIAMOND.key()
+    player.realClient.click(4)                   // through the client's own container code
+    player.realClient.chatLines() shouldContain "You claimed your daily diamond"
+}
+```
+
+| Call on `player.realClient` | Does |
+|------|------|
+| `command("heal")` | the client sends `/heal` like a player pressing Enter; returns once the server handled it |
+| `chat("hi")` | the client sends a chat message; Paper handles chat off the main thread, so wait with `eventually` |
+| `click(slot, Click.LEFT)` | clicks a raw slot of the client's open container; returns once the server handled it; fails without one |
+| `closeContainer()` | Escape on the open container; fails without one |
+| `screen()` | `ClientScreen(type, title, items)` the client shows, or null in game; `items` maps raw slots to `ClientItem(type, amount, name)` |
+| `chatLines()` | chat lines the client shows, oldest first, plain text |
+| `view()` | `RealClientView(screen, chat, disconnectReason)` in one call |
+| `screenshot(name)` | PNG of what the client renders, under `<server dir>/real-clients/screenshots/`; returns the file |
+
+The client actions and view calls first wait until the client handled every packet sent so far,
+so a click right after the server opened a container hits that container.
+
+Limits:
+
+- Only on the Paper version the Assayer release was built for (26.3 for this one); others fail
+  with the version needed. Only tested on Linux x86_64.
+- The first use on a machine downloads the client and its libraries (about 130 MB, no sounds)
+  into Assayer's cache next to the Paper downloads (`~/.gradle/caches/assayer/client` for Gradle).
+- Starting a client takes 10 to 20 seconds and up to 2 GB of memory, and counts towards the test's
+  `timeout` (30 s by default), so give tests that may start one a longer `timeout`. Each server
+  starts a client when a test first asks for one and reuses it, under the new name, in later
+  tests; a test with two real players starts a second.
+- It renders through SDL's offscreen driver and OpenGL. Without a GPU that needs Mesa
+  (`libegl1` and `libgl1-mesa-dri` on Debian and Ubuntu).
+- The client uses `en_us`; `locale` can't be set. It moves on its own (gravity, the server's
+  corrections), so prefer its own actions over server-side ones like `moveTo` for it.
+- The client's log is `<server dir>/real-clients/<n>/logs/`; a client that fails to start or join
+  names it in the error.
 
 ## Assertions
 

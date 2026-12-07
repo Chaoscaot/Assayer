@@ -117,12 +117,13 @@ performance.
 |------|----------|
 | `harness/` | DSL, assertions, JUnit engine, in-server runner, fake client; published as `harness` for the newest Paper version |
 | `harness/src/versions/` | the code that differs between Minecraft versions, one directory per version range |
+| `client-agent/` | the agent a real client runs (`player { realClient = true }`), compiled against the vanilla client of the newest Paper version and embedded in `harness` |
 | `harness/lines/` | the harness for each older group of Paper versions, published as `harness-<group>` from the same sources |
 | `gradle-plugin/` | `de.chaoscaot.assayer` Gradle plugin |
 | `maven-plugin/` | `assayer-maven-plugin`, which writes the same config from Maven |
 | `plugin-common/` | code both build plugins compile in: Paper download, supported versions, `plugin.yml` reading, the config file |
 | `build-logic/` | the supported Paper versions (`PaperTarget.kt`), and patching the Paper server jar (from Mojang's jar plus Paper's bsdiff patch) so the harness compiles against server internals |
-| `examples/demo-plugin/` | a Kotlin Paper plugin with 76 tests of every kind; `-PpaperVersion=<version>` runs them on another Paper version, `-PserverOutput=true` shows the server console |
+| `examples/demo-plugin/` | a Kotlin Paper plugin with 84 tests of every kind; `-PpaperVersion=<version>` runs them on another Paper version, `-PserverOutput=true` shows the server console |
 | `examples/monorepo/` | a plugin and the shared library plugin it depends on, plus a `plugin.yml` plugin with `libraries:` that stays on JUnit 5, built in one Gradle build |
 | `examples/maven/` | a Java plugin with `libraries:` and Kotlin specs, built with Maven |
 

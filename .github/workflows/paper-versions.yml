@@ -31,6 +31,10 @@ jobs:
             21
             25
       - uses: gradle/actions/setup-gradle@v5
+      # RealClientSpec renders offscreen through EGL; without a GPU, Mesa's software renderer does it.
+      - name: Install Mesa for real clients
+        if: matrix.paper == '26.3'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri
       - name: Run the demo suite
         working-directory: examples/demo-plugin
         # Gradle finds the two JDKs as toolchains through the variables setup-java sets.
@@ -41,7 +45,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: server-logs-${{ matrix.paper }}
-          path: examples/demo-plugin/build/assayer/server*/logs/
+          path: |
+            examples/demo-plugin/build/assayer/server*/logs/
+            examples/demo-plugin/build/assayer/server*/real-clients/*/logs/
 
   maven:
     name: Maven example
