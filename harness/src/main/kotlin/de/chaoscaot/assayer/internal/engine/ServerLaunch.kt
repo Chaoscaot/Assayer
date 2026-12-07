@@ -92,6 +92,8 @@ internal class ServerLaunch private constructor(
         add("-Dassayer.enginePid=${ProcessHandle.current().pid()}")
         if (config.fastForwardTicks) add("-Dassayer.fastForwardTicks=true")
         config.bundlerRepoDir?.let { add("-DbundlerRepoDir=${it.absolutePath}") }
+        // Real clients download into Assayer's cache, next to the bundler cache (<cache>/bundler/<version>).
+        config.bundlerRepoDir?.parentFile?.parentFile?.let { add("-Dassayer.clientCache=${File(it, "client").absolutePath}") }
         add("-Dpaper.disableStartupVersionCheck=true")
         // A world template from before 26.1 is migrated on every run; skip Paper's 30 s warning delay.
         add("-Dpaper.disableMigrationDelay=true")

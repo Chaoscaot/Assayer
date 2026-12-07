@@ -3,6 +3,7 @@ package de.chaoscaot.assayer
 import com.destroystokyo.paper.event.server.ServerTickEndEvent
 import de.chaoscaot.assayer.internal.client.FakeClient
 import de.chaoscaot.assayer.internal.client.KickedException
+import de.chaoscaot.assayer.internal.client.RealClientConnection
 import de.chaoscaot.assayer.internal.runtime.FastTicks
 import de.chaoscaot.assayer.internal.runtime.HarnessRuntime
 import de.chaoscaot.assayer.internal.runtime.captureConsole
@@ -105,18 +106,29 @@ class TestContext internal constructor(
     suspend fun join(name: String = nextPlayerName(), configure: PlayerOptions.() -> Unit = {}): JoinResult = FastTicks.normal {
         val options = PlayerOptions().apply(configure)
         if (!options.keepPlayerData) deletePlayerData(FakeClient.offlineUuid(name))
-        val client = FakeClient(name, FakeClient.information(options.locale))
-        runtime.connect(client)
-        try {
-            withTimeout(options.joinTimeout) { client.joined.await() }
-        } catch (e: KickedException) {
-            return JoinResult.Denied(e.reason)
-        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            runtime.forget(name)
-            client.disconnect()
-            fail("$name did not join within ${options.joinTimeout}")
+        if (options.realClient) {
+            require(options.locale == "en_us") { "Real clients always use en_us; leave locale unset for $name" }
+            connectRealClient(name, options)?.let { return it }
+        } else {
+            val client = FakeClient(name, FakeClient.information(options.locale))
+            runtime.connect(client)
+            try {
+                withTimeout(options.joinTimeout) { client.joined.await() }
+            } catch (e: KickedException) {
+                return JoinResult.Denied(e.reason)
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                runtime.forget(name)
+                client.disconnect()
+                fail("$name did not join within ${options.joinTimeout}")
+            }
         }
-        val player = server.getPlayerExact(name) ?: fail("$name joined but is not online")
+        val player = server.getPlayerExact(name) ?: run {
+            // Kicked by a join listener: drop the client, so a real one is not kept from the pool.
+            // Not healthy: a real client may still be on its way in and would ignore the next join.
+            runtime.release(FakeClient.offlineUuid(name), healthy = false)
+            fail("$name joined but is not online")
+        }
+        val client = runtime.clientOf(player)
         ownPlayers += player
         // Wait until the client confirmed its spawn position and reported the world as loaded,
         // like a real client leaving the loading screen; before that interactions are ignored.
@@ -135,6 +147,44 @@ class TestContext internal constructor(
         }
         options.configure?.invoke(player)
         return JoinResult.Joined(player)
+    }
+
+    /**
+     * Starts or reuses a real client and connects it as [name]. Returns null once the player
+     * joined, or the reason the server refused it. The client shows a disconnect screen then, so
+     * the agent is asked what it shows while the join is pending.
+     */
+    private suspend fun connectRealClient(name: String, options: PlayerOptions): JoinResult.Denied? {
+        runtime.reclaim(FakeClient.offlineUuid(name))
+        val process = runtime.realClients.acquire()
+        val client = RealClientConnection(name, process)
+        var settled = false
+        try {
+            runtime.expect(client)
+            val address = de.chaoscaot.assayer.internal.version.tcpServerAddress(runtime.nms)
+            process.call("join", name, address.hostString, address.port.toString())
+            val denied = withTimeoutOrNull(options.joinTimeout) {
+                while (!client.joined.isDone) {
+                    RealClientView.parse(process.call("view")).disconnectReason?.let { return@withTimeoutOrNull JoinResult.Denied(Component.text(it)) }
+                    de.chaoscaot.assayer.internal.runtime.awaitTicks(runtime.plugin, 5)
+                }
+                null
+            }
+            if (denied != null) {
+                runtime.forget(client)
+                runtime.realClients.release(client, healthy = true)
+                settled = true
+                return denied
+            }
+            if (!client.joined.isDone) fail("$name did not join within ${options.joinTimeout}; the real client's log is ${process.log}")
+            settled = true
+            return null
+        } finally {
+            if (!settled) {
+                runtime.forget(client)
+                runtime.realClients.release(client, healthy = false)
+            }
+        }
     }
 
     /** Players created by this test that are still online. */
@@ -361,7 +411,8 @@ class TestContext internal constructor(
         val online = ownPlayers.filter { it.isOnline }
         online.forEach { runtime.clientOf(it).disconnect() }
         withTimeoutOrNull(5.seconds) { while (online.any { it.isOnline }) nextTick() }
-        ownPlayers.forEach { runtime.release(it.uniqueId) }
+        // A real client whose player is still online did not leave; it is stopped, not reused.
+        ownPlayers.forEach { runtime.release(it.uniqueId, healthy = !it.isOnline) }
         ownPlayers.clear()
     }
 
@@ -389,6 +440,12 @@ class PlayerOptions {
     /** By default saved player data is deleted before joining so every test starts fresh. */
     var keepPlayerData: Boolean = false
     var joinTimeout: Duration = 15.seconds
+    /**
+     * Joins with a real, unmodified Minecraft client instead of the in-process one: a separate
+     * client JVM that renders offscreen, decodes every packet and can act through
+     * `player.realClient`. Needs the Paper version this Assayer release was built for.
+     */
+    var realClient: Boolean = false
     internal var configure: ((Player) -> Unit)? = null
 
     fun permission(vararg nodes: String) { permissions += nodes }

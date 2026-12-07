@@ -54,9 +54,11 @@ assayer {
 }
 
 // -PexcludeTags=performance skips tagged specs, e.g. timing budgets on shared CI machines.
-providers.gradleProperty("excludeTags").orNull?.let { tags ->
-    tasks.test { useJUnitPlatform { excludeTags(*tags.split(',').toTypedArray()) } }
-}
+// Real clients (RealClientSpec) only run on Linux and the Paper version the harness was built for.
+val realClients = System.getProperty("os.name") == "Linux" && (!testedVersion.isPresent || testedVersion.get() == "26.3")
+val excluded = providers.gradleProperty("excludeTags").orNull?.split(',').orEmpty() +
+    listOfNotNull("real-client".takeUnless { realClients })
+if (excluded.isNotEmpty()) tasks.withType<Test>().configureEach { useJUnitPlatform { excludeTags(*excluded.toTypedArray()) } }
 
 // Run subsets by tag: ./gradlew unitTest / e2eTest
 val testSourceSet = sourceSets.test.get()

@@ -64,6 +64,24 @@ val writeLineInfo by tasks.registering {
 }
 sourceSets.main { resources.srcDir(writeLineInfo) }
 
+// Real clients (RealClients) run the agent, which compiles against the client of the newest
+// line's version only. Older lines leave it out, and real clients fail there with an explanation.
+if (line === PaperTarget.CURRENT) {
+    val clientAgent = configurations.create("clientAgent") {
+        isCanBeConsumed = false
+        isTransitive = false
+    }
+    dependencies { clientAgent(project(":client-agent")) }
+    val bundleClientAgent = tasks.register<Sync>("bundleClientAgent") {
+        val version = PaperTarget.VERSION
+        inputs.property("minecraftVersion", version)
+        from(clientAgent) { rename { "client-agent.jar" } }
+        into(layout.buildDirectory.dir("generated/assayer-client-agent/de/chaoscaot/assayer/internal/client"))
+        doLast { destinationDir.resolve("client-agent.properties").writeText("minecraftVersion=$version\n") }
+    }
+    sourceSets.main { resources.srcDir(bundleClientAgent.map { layout.buildDirectory.dir("generated/assayer-client-agent").get() }) }
+}
+
 dependencies {
     // Server internals (Mojang names) for the fake-player bridge. Never shipped.
     compileOnly(files(preparePaperServer.flatMap { it.outputDir.file("paper-${target.version}.jar") }))

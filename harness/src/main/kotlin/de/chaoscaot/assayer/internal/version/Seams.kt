@@ -8,8 +8,9 @@ import java.net.InetSocketAddress
 
 /*
  * Server internals that differ between Minecraft versions live in harness/src/versions/<range>,
- * one object per difference: ClientLoading, CodeOfConduct, ContainerClicks, EntityInteractions,
- * GameProtocol, Login, Movement, ReceivedPackets, Teams, Teleports and Transport. Each harness
+ * one object per difference: ActionMarkers, ClientLoading, CodeOfConduct, ContainerClicks,
+ * EntityInteractions, GameProtocol, Login, Movement, ReceivedPackets, Teams, Teleports and
+ * Transport. Each harness
  * line compiles the one directory per object whose range holds its versions (see
  * build-logic/src/main/kotlin/assayer.harness.gradle.kts). Every variant of an object
  * keeps the same signatures, so the shared code compiles against any of them. This file holds the

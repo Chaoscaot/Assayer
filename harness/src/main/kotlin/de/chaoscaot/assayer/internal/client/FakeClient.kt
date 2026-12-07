@@ -71,18 +71,18 @@ import kotlin.time.Duration.Companion.seconds
  * packets are recorded for assertions, and the client answers the packets a vanilla client must
  * answer (keep-alive, ping, teleport confirmation, chunk batches, known packs, code of conduct).
  */
-internal class FakeClient(val name: String, private val information: ClientInformation) {
-    val received = CopyOnWriteArrayList<Packet<*>>()
+internal class FakeClient(override val name: String, private val information: ClientInformation) : HarnessClient {
+    override val received = CopyOnWriteArrayList<Packet<*>>()
 
     /**
      * Packets that change what the client shows (boss bars, scoreboard, tab list), since the last
      * configuration phase. Unlike [received], `clearReceived()` keeps them, so the client-state
      * accessors can replay them.
      */
-    val shownState = CopyOnWriteArrayList<Packet<*>>()
-    val joined = CompletableFuture<Unit>()
+    override val shownState = CopyOnWriteArrayList<Packet<*>>()
+    override val joined = CompletableFuture<Unit>()
 
-    @Volatile var disconnectReason: Component? = null
+    @Volatile override var disconnectReason: Component? = null
         private set
 
     lateinit var connection: Connection
@@ -102,7 +102,7 @@ internal class FakeClient(val name: String, private val information: ClientInfor
         connection.send(ServerboundHelloPacket(name, offlineUuid(name)))
     }
 
-    fun disconnect() {
+    override fun disconnect() {
         if (isConnected) connection.disconnect(net.minecraft.network.chat.Component.literal("Disconnected by test"))
     }
 
@@ -116,7 +116,7 @@ internal class FakeClient(val name: String, private val information: ClientInfor
      * suspends while the server keeps ticking. So it does not wait for a tick; scheduled work
      * needs `eventually` or `nextTick`.
      */
-    suspend fun sync(server: MinecraftServer) {
+    override suspend fun sync(server: MinecraftServer) {
         if (!isConnected) return
         val player = server.playerList.getPlayerByName(name) ?: return
         val id = SYNC_IDS.decrementAndGet()
@@ -304,7 +304,7 @@ internal class FakeClient(val name: String, private val information: ClientInfor
         private val SYNC_IDS = AtomicInteger(-1_000_000)
         private const val QUICK_SYNC_MILLIS = 5L
         private val clientIds = AtomicInteger()
-        private val STATE_PACKETS = listOf(
+        internal val STATE_PACKETS = listOf(
             ClientboundBossEventPacket::class.java,
             ClientboundSetObjectivePacket::class.java,
             ClientboundSetDisplayObjectivePacket::class.java,

@@ -182,6 +182,7 @@ Pick the cheapest kind of test that proves the behaviour:
 | One class against real Bukkit objects | `PaperSpec` calling the class directly |
 | Commands (Brigadier and `plugin.yml`/CommandMap ones alike), events, config, scheduler wired together | `console(...)`, `player.command(...)`, `player.tabComplete(...)`, `expectEvent`, `recordEvents`, `callEvent` |
 | What a player does and sees | `player()` plus client actions and received-packet accessors |
+| What a real client decodes and shows (a GUI's title and items, chat as rendered, a screenshot) | `player { realClient = true }` plus `player.realClient` ([reference](reference.md#real-clients)); slower (give such tests `timeout = 3.minutes`), Linux only, and only on the Paper version the Assayer release was built for |
 | Speed | `benchmark(...)`, `measureTicks(...)` |
 
 The full DSL is in [reference.md](reference.md). Working examples of each style are in
