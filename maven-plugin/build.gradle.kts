@@ -1,7 +1,7 @@
 // The Maven plugin: `mvn test` with Assayer, as de.chaoscaot.assayer:assayer-maven-plugin.
 plugins {
     id("assayer.build-plugin")
-    id("org.gradlex.maven-plugin-development") version "1.0.3"
+    id("org.gradlex.maven-plugin-development")
     id("assayer.publish")
 }
 
