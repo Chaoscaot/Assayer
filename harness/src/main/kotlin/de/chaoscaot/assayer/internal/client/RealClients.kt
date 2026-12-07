@@ -50,7 +50,7 @@ internal class RealClients(private val root: File) {
                 client = ClientProcess.launch(install, agent, java(), gameDir, STARTUP_TIMEOUT) { isActive }.also { all += it }
             }
             client!!.call("ready", timeout = STARTUP_TIMEOUT)
-            return client!!.also { client = null }
+            return client.also { client = null }
         } finally {
             client?.let { failed ->
                 all -= failed

@@ -48,7 +48,7 @@ class RealClientSpec : PaperSpec({
         }
         player.health = 5.0
         player.realClient.command("heal")
-        player.health shouldBe player.maxHealth
+        player.health shouldBe 20.0 // the default max health
     }
 
     test("a player who left rejoins with the same real client", timeout = 3.minutes) {
