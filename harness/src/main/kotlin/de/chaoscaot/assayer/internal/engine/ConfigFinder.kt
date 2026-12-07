@@ -36,7 +36,8 @@ internal object ConfigFinder {
         val searched = fromSpecs.filter { it.config == null } + listOfNotNull(fromWorkingDir)
         return "No Assayer config found. The Assayer Gradle plugin writes it to $CONFIG; run the specs with " +
             "Gradle (./gradlew test). For IntelliJ's own test runner, run ./gradlew assayerConfig first " +
-            "and the engine finds it, or pass -Dassayer.config=<path>. Searched above " +
+            "and the engine finds it, or pass -Dassayer.config=<path>. In a Maven project, the assayer-maven-plugin " +
+            "writes target/assayer/config.properties and passes it to Surefire. Searched above " +
             searched.map { it.start }.distinct().joinToString() + "."
     }
 
@@ -87,9 +88,9 @@ internal object ConfigFinder {
         }
         if (newer.isEmpty()) return
         System.err.println(
-            "[Assayer] ${newer.joinToString { it.simpleName }} compiled after Gradle wrote $config. The server " +
-                "runs the plugin jar and test classes of that Gradle run, which may be older; run the Gradle task " +
-                "assayerConfig before the tests to update them.",
+            "[Assayer] ${newer.joinToString { it.simpleName }} compiled after the build wrote $config. The server " +
+                "runs the plugin jar and test classes of that build, which may be older; run the Gradle task " +
+                "assayerConfig (Maven: process-test-classes) before the tests to update them.",
         )
     }
 }

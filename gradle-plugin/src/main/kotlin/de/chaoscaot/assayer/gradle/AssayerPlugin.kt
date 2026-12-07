@@ -1,5 +1,8 @@
 package de.chaoscaot.assayer.gradle
 
+import de.chaoscaot.assayer.common.BuildInfo
+import de.chaoscaot.assayer.common.TEST_JVM_ONLY
+import de.chaoscaot.assayer.common.classFileJava
 import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -18,11 +21,6 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.process.CommandLineArgumentProvider
-import org.yaml.snakeyaml.Yaml
-import java.io.DataInputStream
-import java.io.File
-import java.util.Properties
-import java.util.zip.ZipFile
 
 class AssayerPlugin : Plugin<Project> {
     override fun apply(project: Project) {
@@ -196,68 +194,12 @@ class AssayerPlugin : Plugin<Project> {
             test.jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dassayer.config=${configFile.get().asFile.absolutePath}") })
         }
     }
-
-    companion object {
-        /** Jars needed only by the JUnit launcher in the Gradle test JVM. */
-        private val TEST_JVM_ONLY = listOf("junit-platform-", "junit-jupiter-", "apiguardian-api-")
-    }
 }
 
 /** Lets a request for a shaded jar fall back to the plain jar of projects without Shadow. */
 abstract class ShadowedAcceptsExternal : AttributeCompatibilityRule<Bundling> {
     override fun execute(details: CompatibilityCheckDetails<Bundling>) {
         if (details.consumerValue?.name == Bundling.SHADOWED && details.producerValue?.name == Bundling.EXTERNAL) details.compatible()
-    }
-}
-
-internal data class BuildInfo(
-    val version: String,
-    val group: String,
-    /** The default `paperVersion`: the newest supported one. */
-    val paperVersion: String,
-    val junitPlatformMin: String,
-    /** Supported Paper versions, oldest first. */
-    val releases: Map<String, PaperRelease>,
-) {
-    companion object {
-        fun load(): BuildInfo {
-            val v = Properties().apply { AssayerPlugin::class.java.getResourceAsStream("/assayer-paper-versions.properties")!!.use { load(it) } }
-            val releases = v.getProperty("versions").split(',').associateWith { version ->
-                PaperRelease(
-                    version, v.getProperty("$version.artifact"), v.getProperty("$version.build").toInt(),
-                    v.getProperty("$version.channel"), v.getProperty("$version.java").toInt(),
-                )
-            }
-            return BuildInfo(v.getProperty("version"), v.getProperty("group"), v.getProperty("paperVersion"), v.getProperty("junitPlatformMin"), releases)
-        }
-    }
-}
-
-/**
- * A supported Paper version: the harness [artifact] built for it, the [build] used by default, and
- * the oldest [java] it runs on.
- */
-internal data class PaperRelease(val version: String, val artifact: String, val build: Int, val channel: String, val java: Int) {
-    /** The paper-api version for [build]. Before 26.1 Paper published one snapshot per Minecraft version. */
-    fun api(build: Int): String = if (version.startsWith("1.")) "$version-R0.1-SNAPSHOT" else "$version.build.$build-$channel"
-}
-
-/**
- * The Java version of the plugin's main class in [jar] (class file major version minus 44): the
- * class `paper-plugin.yml` or `plugin.yml` names, which Paper loads first. Null if there is none.
- */
-internal fun classFileJava(jar: File): Int? {
-    if (!jar.isFile) return null
-    ZipFile(jar).use { zip ->
-        val descriptor = listOf("paper-plugin.yml", "plugin.yml").firstNotNullOfOrNull { zip.getEntry(it) } ?: return null
-        val yaml = runCatching { zip.getInputStream(descriptor).use { Yaml(DescriptorConstructor()).load<Any?>(it) } as? Map<*, *> }.getOrNull()
-        val main = yaml?.get("main")?.toString() ?: return null
-        val entry = zip.getEntry(main.replace('.', '/') + ".class") ?: return null
-        DataInputStream(zip.getInputStream(entry)).use { input ->
-            if (input.readInt() != 0xCAFEBABE.toInt()) return null
-            input.readUnsignedShort()
-            return input.readUnsignedShort() - 44
-        }
     }
 }
 

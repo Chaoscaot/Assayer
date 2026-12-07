@@ -5,17 +5,20 @@ description: Test a Paper (Minecraft server) plugin inside a real Paper server w
 
 # Testing Paper plugins with Assayer
 
-Assayer runs your specs inside a real Paper server that Gradle starts for you. Players are
+Assayer runs your specs inside a real Paper server that the build starts for you. Players are
 headless clients that log in over the real protocol, so a green spec shows the behaviour it
 asserts happens in a running server, not against a mock.
 
 Runs on Paper 1.21 to 26.3 (26.3 build 273 by default), Java 21 for 1.21.x or Java 25 from 26.1
-on, Gradle 9, JUnit 5.8.2+ or 6 and Kotlin 2.4. The plugin under test may be Java or Kotlin; the
+on, Gradle 9 or Maven 3.9 (on Java 17+), JUnit 5.8.2+ or 6 and Kotlin 2.4. The plugin under test may be Java or Kotlin; the
 specs are Kotlin.
 
 ## 1. Set up the project
 
-Skip this step if the build files already apply `de.chaoscaot.assayer`.
+Skip this step if the build files already apply `de.chaoscaot.assayer`. For a Maven project,
+follow [reference.md](reference.md#maven-configuration) instead and run the specs with
+`mvn test`; Maven writes `target/` where this guide says `build/`, and its test reports go to
+`target/surefire-reports/`.
 
 Assayer is on the Gradle Plugin Portal and Maven Central, so `build.gradle.kts` only needs the
 plugin with a version. Use the latest release from

@@ -9,7 +9,8 @@ proof their plugin code works.
 - **Changing Assayer itself:** `./gradlew build` builds and checks the harness and Gradle plugin.
   `cd examples/demo-plugin && ./gradlew test` runs the demo suite against a real server, and
   `cd examples/monorepo && ./gradlew test` the multi-project example. Run both
-  before you finish. A change to the DSL updates `skills/assayer/` in the same
+  before you finish. A change to `maven-plugin/` or `plugin-common/` also needs the Maven example:
+  `./gradlew publishToMavenLocal`, then `cd examples/maven && ./mvnw test`. A change to the DSL updates `skills/assayer/` in the same
   commit.
 
 The harness compiles against Paper server internals, once per group of Minecraft versions whose

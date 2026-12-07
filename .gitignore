@@ -5,3 +5,4 @@ build/
 *.iml
 examples/*/build/
 examples/*/.gradle/
+examples/*/target/

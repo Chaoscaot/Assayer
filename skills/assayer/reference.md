@@ -221,6 +221,71 @@ from 26.1 on, e.g. `26.3.build.273-stable`):
 | 26.2 | `harness-26.2` | 25 |
 | 26.3 | `harness` | 25 |
 
+## Maven configuration
+
+The Maven plugin (`de.chaoscaot.assayer:assayer-maven-plugin`, Maven 3.9+ on Java 17+, in Assayer
+releases newer than 0.1.0) writes the same config from its `config` goal, which runs in
+`process-test-classes`. It doesn't add dependencies, so the
+pom declares the harness artifact and paper-api of `paperVersion` (see the table above), and Kotlin
+for the specs. Maven doesn't align JUnit versions the way Gradle does: a pom that also has JUnit
+Jupiter tests imports `org.junit:junit-bom` in `<dependencyManagement>`, or Jupiter gets the
+harness's older `junit-platform-engine`. `acceptEula` accepts the Minecraft EULA on the user's
+behalf; ask the user before adding it. [`examples/maven`](https://github.com/Chaoscaot/Assayer/tree/main/examples/maven)
+is a working pom.
+
+```xml
+<plugin>
+    <groupId>de.chaoscaot.assayer</groupId>
+    <artifactId>assayer-maven-plugin</artifactId>
+    <version><!-- the latest release --></version>
+    <executions><execution><goals><goal>config</goal></goals></execution></executions>
+    <configuration>
+        <acceptEula>true</acceptEula>
+        <paperVersion>26.3</paperVersion>               <!-- like Gradle's; the harness and paper-api dependencies must match -->
+        <paperBuild>273</paperBuild>
+        <!-- <pluginJar>${project.build.directory}/my-plugin-shaded.jar</pluginJar>  default: a jar of target/classes; a shaded jar needs the Failsafe setup below -->
+        <extraPlugins><extraPlugin>libs/LuckPerms.jar</extraPlugin></extraPlugins>
+        <serverProperties><difficulty>hard</difficulty></serverProperties>
+        <serverFiles><serverFile>src/shared-server</serverFile><serverFile>src/test/server</serverFile></serverFiles>
+        <worldTemplate>src/test/world</worldTemplate>
+        <worldName>world</worldName>
+        <serverArgs><serverArg>--max-players=150</serverArg></serverArgs>
+        <jvmArgs><jvmArg>-Xmx3G</jvmArg></jvmArgs>
+        <java>/usr/lib/jvm/java-25/bin/java</java>   <!-- default: a JDK toolchain of the version's Java, else the build's selected toolchain, else Maven's Java -->
+        <startupTimeoutSeconds>300</startupTimeoutSeconds>
+        <shutdownTimeoutSeconds>60</shutdownTimeoutSeconds>
+        <freshWorld>true</freshWorld>
+        <showServerOutput>false</showServerOutput>   <!-- log is always in target/assayer/server*/logs -->
+        <parallelServers>1</parallelServers>
+        <fastForwardTicks>false</fastForwardTicks>
+        <providedByPlugin><file>libs/kotlin-stdlib.jar</file></providedByPlugin>
+    </configuration>
+</plugin>
+```
+
+`paperVersion`, `paperBuild`, `acceptEula`, `pluginJar`, `worldTemplate`, `java`, `freshWorld` and
+`showServerOutput` can also come from the command line when the pom doesn't set them, e.g.
+`-Dassayer.showServerOutput=true`. The goal does nothing in a `pom`-packaging module or a module
+without compiled test classes, and with `-Dmaven.test.skip`. It still runs with `-DskipTests`, which a
+pom can override for Failsafe.
+
+- The server gets test classes, resources and `test`-scope libraries. Libraries of any other
+  scope come from the plugin jar, the server (`provided`, paper-api and its dependencies) or the
+  plugin's `plugin.yml` `libraries:`, so they stay out.
+- `package` runs after `test`, so by default the goal packs `target/classes` into
+  `target/assayer/<finalName>.jar` and installs that. A plugin that needs its libraries shaded in
+  sets `pluginJar` to the shaded jar, binds the execution to `<phase>pre-integration-test</phase>`
+  and runs the specs with Failsafe (`mvn verify`), with the `*Spec` include on Failsafe instead.
+- The goal adds `-Dassayer.config=<path>` to the `argLine` property, which Surefire passes to the
+  test JVM. A pom that sets Surefire's `<argLine>` itself must include `@{argLine}` in it.
+  `-DargLine=...` on the command line replaces it, and `forkCount=0` ignores it; there, set
+  `<systemPropertyVariables><assayer.config>${project.build.directory}/assayer/config.properties</assayer.config></systemPropertyVariables>`
+  in Surefire's configuration instead.
+- Surefire runs only classes named `Test*`, `*Test`, `*Tests` and `*TestCase` by default. Setting
+  `<includes>` replaces those, so list them next to `<include>**/*Spec.java</include>` as
+  `examples/maven` does. Surefire's report names spec tests by their class only (`MySpec.null`): read which
+  test failed from the failure message and the spec's line in the stack trace.
+
 ## Older Paper versions
 
 What differs on older versions:
@@ -322,10 +387,12 @@ off for tests that measure real time against ticks:
 
 ## Other test runners
 
-Specs need the config the Gradle plugin writes to `build/assayer/config.properties`, so Maven
-projects can't use Assayer. IntelliJ's own runner works after `./gradlew assayerConfig`: the engine
+Specs need the config the Gradle plugin writes to `build/assayer/config.properties` (the Maven
+plugin: `target/assayer/config.properties`, see [Maven configuration](#maven-configuration)).
+IntelliJ's own runner works after `./gradlew assayerConfig`: the engine
 finds the file above the spec classes, within their Gradle project (above the working directory
 when IntelliJ puts the classes in the build's `out/`), or reads `-Dassayer.config=<path>`. The
 server runs the plugin jar and test classes of that Gradle run, so add `assayerConfig` to the run
-configuration's "Before launch" list. A config older than a spec class gets a warning, and tests
+configuration's "Before launch" list. In a Maven project, run `mvn process-test-classes` instead and
+pass `-Dassayer.config=target/assayer/config.properties`. A config older than a spec class gets a warning, and tests
 the server's copy of the spec lacks are skipped.

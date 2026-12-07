@@ -1,4 +1,5 @@
-# Runs the demo suite on every Paper version Assayer supports (PaperTarget.LINES in build-logic).
+# Runs the demo suite on every Paper version Assayer supports (PaperTarget.LINES in build-logic),
+# and the Maven example against this checkout.
 name: Paper versions
 
 on:
@@ -41,3 +42,27 @@ jobs:
         with:
           name: server-logs-${{ matrix.paper }}
           path: examples/demo-plugin/build/assayer/server*/logs/
+
+  maven:
+    name: Maven example
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Publish this checkout to Maven's local repository
+        run: ./gradlew :harness:publishToMavenLocal :maven-plugin:publishToMavenLocal
+      - name: Run the Maven example
+        working-directory: examples/maven
+        # The version this checkout publishes, in case the pom's assayer.version lags behind.
+        run: ./mvnw -B test -Dassayer.version=$(sed -n 's/^version=//p' ../../gradle.properties)
+      - name: Upload server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-logs-maven
+          path: examples/maven/target/assayer/server*/logs/
